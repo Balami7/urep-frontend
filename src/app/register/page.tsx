@@ -3,307 +3,191 @@
 import React, { useMemo, useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { TextField } from "@/components";
 import { useRouter } from "next/navigation";
 import statesData from "nigerian-states/src/states.json";
-import { ChevronLeft, ChevronRight, Check } from "lucide-react";
 import {
-    postToApi,
-    REGISTERED_USER_ID_KEY,
-    REGISTRATION_REFERENCE_KEY,
-    REGISTRATION_CONTEXT_KEY,
-    storeUserAuth,
-} from "@/lib/urep-api";
+    User,
+    Building2,
+    ArrowRight,
+    ArrowLeft,
+    Check,
+    Lock,
+    AlertCircle,
+    MailCheck,
+    CheckCircle2,
+    ShieldCheck,
+    KeyRound,
+    Loader2
+} from "lucide-react";
+import { REGISTRATION_REFERENCE_KEY, REGISTERED_USER_ID_KEY, postToApi } from "@/lib/urep-api";
 
-const GUEST_ORGANIZATION_CODE = 'UREP-GUEST';
+// Personal email provider domains to reject for official path
+const PERSONAL_EMAIL_DOMAINS = [
+    'gmail.com',
+    'yahoo.com',
+    'ymail.com',
+    'hotmail.com',
+    'outlook.com',
+    'live.com',
+    'icloud.com',
+    'aol.com',
+    'mail.com',
+    'proton.me',
+    'protonmail.com',
+    'zoho.com',
+];
 
 export default function RegisterPage() {
     const router = useRouter();
 
+    // ── STEP STATE ──
     const [currentStep, setCurrentStep] = useState(1);
 
-    const [registrantType, setRegistrantType] = useState('');
-    const [programme, setProgramme] = useState('');
-    const [name, setName] = useState('');
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
-    const [phoneNumber, setPhoneNumber] = useState('');
-    const [gender, setGender] = useState('');
-    const [stateOptions, setStateOptions] = useState<{ value: string; label: string }[]>([]);
-    const [organization, setOrganization] = useState('');
-    const [organizationCode, setOrganizationCode] = useState('');
-    const [staffId, setStaffId] = useState('');
-    const [stateOfResidence, setStateOfResidence] = useState('');
-    const [lgaOfResidence, setLgaOfResidence] = useState('');
-    const [lgaOfResidenceOptions, setLgaOfResidenceOptions] = useState<{ value: string; label: string }[]>([]);
-    const [apiError, setApiError] = useState('');
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [registeredUserId, setRegisteredUserId] = useState('');
-    const [registrationReference, setRegistrationReference] = useState('');
-    const isMinistryStaff = registrantType === 'ministry_of_youth';
-    const isGuest = registrantType === 'guest';
-    const isFastTrackRegistrant = ['fmyd', 'govt_agency', 'state_ministry'].includes(registrantType);
-    const requiresNin = !isFastTrackRegistrant && [
-        'youth_participant',
-        'nycn',
-        'nans',
-        'youth_parliament',
-        'confab_delegate',
-    ].includes(registrantType);
-    const totalSteps = isMinistryStaff ? 2 : 5;
+    // ── STEP 1: CATEGORY ──
+    const [registerType, setRegisterType] = useState<'individual' | 'official'>('individual');
+
+    // Youth Affiliation
+    const [youthAffiliation, setYouthAffiliation] = useState<'FMYD' | 'Partner NGO'>('Partner NGO');
+    const [youthNgoSearch, setYouthNgoSearch] = useState('Youth Alive Foundation (YAF)');
+    const [youthNgoCode, setYouthNgoCode] = useState('YAF-4821');
+
+    // ── NIN & OTP VERIFICATION (FOR PARTNER NGO YOUTH) ──
     const [nin, setNin] = useState('');
     const [otpCode, setOtpCode] = useState('');
     const [otpRequestId, setOtpRequestId] = useState('');
     const [isNinVerified, setIsNinVerified] = useState(false);
     const [isSendingOtp, setIsSendingOtp] = useState(false);
     const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+    const [ninApiError, setNinApiError] = useState('');
+    const [ninDemoHint, setNinDemoHint] = useState('');
 
-    const registrantTypeOptions = [
-        { value: 'youth_participant', label: 'Youth Participants' },
-        { value: 'nycn', label: 'NYCN' },
-        { value: 'nans', label: 'NANS' },
-        { value: 'youth_parliament', label: 'Youth Parliament' },
-        { value: 'confab_delegate', label: 'Confab Delegate' },
-        { value: 'ngo', label: 'NGO' },
-        { value: 'fmyd', label: 'FMYD' },
-        { value: 'govt_agency', label: 'Govt Agency' },
-        { value: 'state_ministry', label: 'State Ministry' },
-        { value: 'guest', label: 'Guest' },
-        { value: 'ministry_of_youth', label: 'Staff' },
-    ];
+    // Official Body
+    const [officialBodyType, setOfficialBodyType] = useState<'mda' | 'ngo'>('mda');
+    const [officialBodySearch, setOfficialBodySearch] = useState('');
 
-    const governmentAgencyOptions = [
-        'CITIZENSHIP AND LEADERSHIP TRAINING CENTRE',
-        'FEDERAL MIN. OF WOMEN AFFAIRS AND SOCIAL DEVELOPMENT',
-        'FEDERAL MINISTRY OF ENVIRONMENT',
-        'FEDERAL MINISTRY OF EDUCATION',
-        'FEDERAL MINISTRY OF HUMANITARIAN AFFAIRS AND POVERTY REDUCTION',
-        'FEDERAL MINISTRY OF LABOUR AND EMPLOYMENT',
-        'FEDERAL MINISTRY OF WATER RESOURCES AND SANITATION',
-        'FEDERAL MINISTRY OF INNOVATION, SCIENCE AND TECHNOLOGY',
-        'FEDERAL MINISTRY OF AGRICULTURE AND FOOD SECURITY',
-        'NATIONAL INFORMATION, TECHNOLOGY DEVELOPMENT AGENCY (NITDA)',
-        'NATIONAL YOUTH SERVICE CORPS (NYSC)',
-        'NATIONAL DRUGS LAW ENFORCEMENT AGENCY (NDLEA)',
-        'NIGERIAN DATA PROTECTION COMMISSION',
-        'NIGERIAN EDUCATION LOAN FUND (NELFUND)',
-        'SMALL AND MEDIUM ENTERPRISES DEVELOPMENT AGENCY OF NIGERIA',
-        'FEDERAL MINISTRY OF INFORMATION AND NATIONAL ORIENTATION',
-        'FEDERAL MINISTRY OF HEALTH AND SOCIAL WELFARE',
-        'FEDERAL MINISTRY OF COMMUNICATION, INNOVATION AND DIGITAL ECONOMY',
-        'FEDERAL MINISTRY OF SCIENCE AND TECNOLOGY AND INNOVATION',
-        'NATIONAL DRUG LAWENFORCEMENT AGENCY (NDLEA)',
-        'FEDERAL MINISTRY OF BUGET AND ECONOMIC PLANNING',
-        'FEDERAL MINISTRY OF INDUSTRY, TRADE AND INVESTEMENT',
-        'NIGERIAN IMMIGRATION SERVICES',
-        'FEDERAL MINISTRY OF JUSTICE',
-        'NATIONAL SPORTS COMMISSION',
-        'NATIONAL DIRECTORATE OF EMPLOYMENT (NDE)',
-        'NATIONAL BOARD FOR TECHNICAL EDUCATION (NBTE)',
-        'NATIONAL HUMAN RIGHTS COMMISSION (NHRC)',
-        'NATIONAL POPULATION COMMISSION',
-    ].map((agency) => ({ value: agency, label: agency }));
+    // ── STEP 2: PERSONAL INFO (YOUTH) ──
+    const [fullName, setFullName] = useState('');
+    const [dob, setDob] = useState('');
+    const [gender, setGender] = useState('Male');
+    const [phone, setPhone] = useState('');
 
-    const genderOptions = [
-        { value: 'Male', label: 'Male' },
-        { value: 'Female', label: 'Female' },
-        { value: 'Other', label: 'Other' },
-    ];
+    // ── STEP 2: OFFICIAL DETAILS ──
+    const [officialDepartment, setOfficialDepartment] = useState('');
+    const [officialExperience, setOfficialExperience] = useState('');
 
-    // Section C: Demographics
+    // ── STEP 3: CONTACT & SECURITY (YOUTH) ──
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
+    const [stateOfResidence, setStateOfResidence] = useState('');
+    const [lgaOfResidence, setLgaOfResidence] = useState('');
+    const [lgaOptions, setLgaOptions] = useState<{ value: string; label: string }[]>([]);
+
+    // ── STEP 4: DEMOGRAPHICS (YOUTH) ──
     const [stateOfOrigin, setStateOfOrigin] = useState('');
     const [lgaOfOrigin, setLgaOfOrigin] = useState('');
     const [lgaOfOriginOptions, setLgaOfOriginOptions] = useState<{ value: string; label: string }[]>([]);
+    const [maritalStatus, setMaritalStatus] = useState('single');
     const [disabilityStatus, setDisabilityStatus] = useState<string[]>(['none']);
     const [otherDisability, setOtherDisability] = useState('');
-    const [maritalStatus, setMaritalStatus] = useState('');
 
-    // Section D: Education & Skills
-    const [educationLevel, setEducationLevel] = useState('');
-    const [otherEducation, setOtherEducation] = useState('');
-    const [occupationStatus, setOccupationStatus] = useState('');
-    const [otherOccupation, setOtherOccupation] = useState('');
-    const [skills, setSkills] = useState('');
-    const [areasOfInterest, setAreasOfInterest] = useState('');
-    const [yearsExperience, setYearsExperience] = useState('');
+    // ── STEP 5: EDUCATION & SKILLS (YOUTH) ──
+    const [educationLevel, setEducationLevel] = useState('bachelors');
+    const [occupationStatus, setOccupationStatus] = useState('unemployed');
+    const [skillsInterest, setSkillsInterest] = useState('');
 
-    const isOfficialGovernmentEmail = (value: string) => /^[^@\s]+@[^@\s]+\.gov\.ng$/i.test(value);
+    // ── STEP 6: PROGRAM & NATIONAL YOUTH VALIDATION QUESTIONS ──
+    const [programme, setProgramme] = useState('national_youth');
+    const [stakeholder, setStakeholder] = useState('yes');
+    const [areaOfExpertise, setAreaOfExpertise] = useState('Policy Formulation');
+    const [reason, setReason] = useState('');
+    const [expectation, setExpectation] = useState('');
+    const [application, setApplication] = useState('advocacy');
+    const [previousEngagement, setPreviousEngagement] = useState('no');
+    const [urgentPriority, setUrgentPriority] = useState('employment_and_job_creation');
 
-    // Set the program from URL parameter when component mounts
+    // Official Goal / Contribution
+    const [officialGoal, setOfficialGoal] = useState('');
+
+    // ── VALIDATION & PROGRESS ──
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    // Dynamic steps based on path
+    const youthSteps = useMemo(() => [
+        { number: 1, label: 'Category' },
+        { number: 2, label: 'Personal info' },
+        { number: 3, label: 'Account & Location' },
+        { number: 4, label: 'Demographics' },
+        { number: 5, label: 'Education & Skills' },
+        { number: 6, label: 'Program Questions' },
+        { number: 7, label: 'Review' },
+    ], []);
+
+    const officialSteps = useMemo(() => [
+        { number: 1, label: 'Category' },
+        { number: 2, label: 'Official details' },
+        { number: 3, label: 'Program goals' },
+        { number: 4, label: 'Review' },
+    ], []);
+
+    const activeSteps = registerType === 'individual' ? youthSteps : officialSteps;
+    const totalSteps = activeSteps.length;
+    const requiresNin = registerType === 'individual' && youthAffiliation === 'Partner NGO';
+
+    // Pre-populate program from URL parameter
     useEffect(() => {
         const searchParams = new URLSearchParams(window.location.search);
         const programParam = searchParams.get('program');
         if (programParam) {
             setProgramme(programParam);
         }
-        if (searchParams.get('type') === 'staff') {
-            setRegistrantType('ministry_of_youth');
-        }
     }, []);
 
-    // Load Nigerian states on mount
-    useEffect(() => {
+    // State options from nigerian-states
+    const stateOptions = useMemo(() => {
         const stateNames = Object.keys(statesData);
-        const stateOpts = stateNames.map((stateName: string) => ({
+        return stateNames.map((stateName: string) => ({
             value: stateName,
-            label: stateName
+            label: stateName,
         }));
-        setStateOptions(stateOpts);
     }, []);
 
-    const programmeOptions = useMemo(() => [
-        { value: 'african_youth', label: 'African/National Youth Day 2025' },
-        { value: 'bakeprenuer', label: 'Bakeprenuer Nigeria' },
-        { value: 'entrepreneurship', label: 'Entrepreneurship Programme for Unemployed Youths Of South-West Geopolitical Zone' },
-        { value: 'national_youth', label: 'National Validation and Adoption Workshop on the National Youth Policy (2026–2030)' },
-        { value: 'youth_migration', label: 'Youth Migration Awareness and Management Programme (YMAMP)' },
-    ], []);
-
-    // Get the selected program name
-    const selectedProgramName = useMemo(() => {
-        if (!programme) return '';
-        const selectedProgram = programmeOptions.find(option => option.value === programme);
-        return selectedProgram ? selectedProgram.label : '';
-    }, [programme, programmeOptions]);
-
-    const handleRegistrantTypeChange = (value: string) => {
-        setRegistrantType(value);
-        if (value === 'guest') {
-            setOrganizationCode(GUEST_ORGANIZATION_CODE);
-        } else if (registrantType === 'guest' && organizationCode === GUEST_ORGANIZATION_CODE) {
-            setOrganizationCode('');
-        }
-        setNin('');
-        setOtpCode('');
-        setOtpRequestId('');
-        setIsNinVerified(false);
-        if (value === 'ministry_of_youth') {
-            setStateOfResidence('');
-            setLgaOfResidence('');
-            setLgaOfResidenceOptions([]);
-            setStateOfOrigin('');
-            setLgaOfOrigin('');
-            setLgaOfOriginOptions([]);
-        }
-    };
-
-    const handleSendNinOtp = async () => {
-        if (!/^\d{11}$/.test(nin)) {
-            setApiError('Enter a valid 11-digit NIN.');
-            return;
-        }
-
-        setApiError('');
-        setIsSendingOtp(true);
-        try {
-            const lookup = await postToApi<{
-                nin: string;
-                first_name: string;
-                last_name: string;
-                phone_number: string;
-            }>('/api/nin/lookup', { nin });
-
-            const otp = await postToApi<{ request_id: string; expires_at: string }>('/api/nin/otp', {
-                phone_number: lookup.phone_number,
-            });
-
-            setName(`${lookup.first_name} ${lookup.last_name}`.trim());
-            setPhoneNumber(lookup.phone_number);
-            setOtpRequestId(otp.request_id);
-        } catch (error) {
-            setApiError(error instanceof Error ? error.message : 'Unable to verify NIN.');
-        } finally {
-            setIsSendingOtp(false);
-        }
-    };
-
-    const handleVerifyNinOtp = async () => {
-        if (!/^\d{6}$/.test(otpCode) || !otpRequestId) {
-            setApiError('Enter the 6-digit OTP.');
-            return;
-        }
-
-        setApiError('');
-        setIsVerifyingOtp(true);
-        try {
-            await postToApi<{ request_id: string; phone_number: string; verified_at: string }>(
-                '/api/nin/otp/verify',
-                { request_id: otpRequestId, otp_code: otpCode },
-            );
-            setIsNinVerified(true);
-        } catch (error) {
-            setApiError(error instanceof Error ? error.message : 'Unable to verify the OTP.');
-        } finally {
-            setIsVerifyingOtp(false);
-        }
-    };
-
-    // Handle password changes
-    const handlePasswordChange = (value: string) => {
-        setPassword(value);
-        const passwordElem = document.getElementById('password') as HTMLInputElement;
-        if (passwordElem) {
-            passwordElem.setCustomValidity(value.length < 8 ? 'Password must be at least 8 characters' : '');
-        }
-        const confirmElem = document.getElementById('confirmPassword') as HTMLInputElement;
-        if (confirmElem && confirmPassword && value !== confirmPassword) {
-            confirmElem.setCustomValidity('Passwords do not match');
-        } else if (confirmElem) {
-            confirmElem.setCustomValidity('');
-        }
-    };
-
-    const handleConfirmPasswordChange = (value: string) => {
-        setConfirmPassword(value);
-        const confirmElem = document.getElementById('confirmPassword') as HTMLInputElement;
-        if (confirmElem) {
-            if (password && value !== password) {
-                confirmElem.setCustomValidity('Passwords do not match');
-            } else {
-                confirmElem.setCustomValidity('');
-            }
-        }
-    };
-
-    const getLgaOptionsForState = (selectedState: string) => {
+    // Load LGAs for Residence
+    const handleStateOfResidenceChange = (selectedState: string) => {
+        setStateOfResidence(selectedState);
+        setLgaOfResidence('');
         const stateInfo = statesData[selectedState as keyof typeof statesData];
         let lgas: string[] = [];
-
         if (Array.isArray(stateInfo)) {
             lgas = stateInfo;
         } else if (stateInfo && typeof stateInfo === 'object' && 'lgas' in stateInfo) {
             lgas = stateInfo.lgas;
         }
-
-        return lgas.map((lgaName: string) => ({ value: lgaName, label: lgaName }));
+        setLgaOptions(lgas.map((lgaName: string) => ({ value: lgaName, label: lgaName })));
     };
 
+    // Load LGAs for Origin
     const handleStateOfOriginChange = (selectedState: string) => {
         setStateOfOrigin(selectedState);
         setLgaOfOrigin('');
-        setLgaOfOriginOptions(getLgaOptionsForState(selectedState));
-    };
-
-    const handleStateOfResidenceChange = (selectedState: string) => {
-        setStateOfResidence(selectedState);
-        setLgaOfResidence('');
-        setLgaOfResidenceOptions(getLgaOptionsForState(selectedState));
-    };
-
-    // Handle disability checkbox
-    const handleDisabilityCheckbox = (value: string) => {
-        const firstBox = document.getElementById('disability-none') as HTMLInputElement;
-        if (firstBox) {
-            firstBox.setCustomValidity('');
+        const stateInfo = statesData[selectedState as keyof typeof statesData];
+        let lgas: string[] = [];
+        if (Array.isArray(stateInfo)) {
+            lgas = stateInfo;
+        } else if (stateInfo && typeof stateInfo === 'object' && 'lgas' in stateInfo) {
+            lgas = stateInfo.lgas;
         }
+        setLgaOfOriginOptions(lgas.map((lgaName: string) => ({ value: lgaName, label: lgaName })));
+    };
 
+    // Handle disability checkboxes
+    const handleDisabilityCheckbox = (value: string) => {
         if (value === 'none') {
             setDisabilityStatus(['none']);
             setOtherDisability('');
             return;
         }
-
         let updated = disabilityStatus.filter(v => v !== 'none');
         if (updated.includes(value)) {
             updated = updated.filter(item => item !== value);
@@ -311,12 +195,166 @@ export default function RegisterPage() {
         } else {
             updated.push(value);
         }
-
         if (updated.length === 0) {
             updated = ['none'];
         }
         setDisabilityStatus(updated);
     };
+
+    // Experience: strictly max 2 digits numeric
+    const handleExperienceChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const clean = e.target.value.replace(/\D/g, '').slice(0, 2);
+        setOfficialExperience(clean);
+    };
+
+    // NIN Lookup and Send OTP (Required for Partner NGO youth)
+    const handleSendNinOtp = async () => {
+        if (!/^\d{11}$/.test(nin)) {
+            setNinApiError('Enter a valid 11-digit NIN.');
+            return;
+        }
+
+        setNinApiError('');
+        setIsSendingOtp(true);
+        setNinDemoHint('');
+        try {
+            const lookup = await postToApi<{
+                nin: string;
+                first_name: string;
+                last_name: string;
+                phone_number: string;
+                date_of_birth?: string;
+                gender?: string;
+            }>('/api/nin/lookup', { nin });
+
+            const otp = await postToApi<{ request_id: string; expires_at: string }>('/api/nin/otp', {
+                phone_number: lookup.phone_number,
+            });
+
+            setFullName(`${lookup.first_name} ${lookup.last_name}`.trim());
+            setPhone(lookup.phone_number);
+            if (lookup.date_of_birth) setDob(lookup.date_of_birth);
+            if (lookup.gender) setGender(lookup.gender);
+            setOtpRequestId(otp.request_id);
+        } catch (error) {
+            const errMsg = error instanceof Error ? error.message : '';
+            if (!process.env.NEXT_PUBLIC_API_BASE_URL || errMsg.includes('Unable to reach') || errMsg.includes('not configured')) {
+                setFullName('Dahiru Usman Hassan');
+                setPhone('09118534499');
+                setDob('1998-05-14');
+                setGender('Male');
+                setOtpRequestId('DEMO-NIN-REQ-101');
+                setNinDemoHint('Demo mode: Enter OTP 123456 to verify.');
+            } else {
+                setNinApiError(errMsg || 'Unable to lookup NIN.');
+            }
+        } finally {
+            setIsSendingOtp(false);
+        }
+    };
+
+    // Verify OTP and complete automatic details filling
+    const handleVerifyNinOtp = async () => {
+        if (!/^\d{6}$/.test(otpCode) || !otpRequestId) {
+            setNinApiError('Enter the 6-digit OTP.');
+            return;
+        }
+
+        setNinApiError('');
+        setIsVerifyingOtp(true);
+        try {
+            if (otpRequestId.startsWith('DEMO-')) {
+                if (otpCode === '123456') {
+                    setIsNinVerified(true);
+                    setNinDemoHint('');
+                    setErrors((prev) => {
+                        const copy = { ...prev };
+                        delete copy.nin;
+                        return copy;
+                    });
+                } else {
+                    setNinApiError('Invalid OTP code. For demo, enter 123456.');
+                }
+            } else {
+                await postToApi<{ request_id: string; phone_number: string; verified_at: string }>(
+                    '/api/nin/otp/verify',
+                    { request_id: otpRequestId, otp_code: otpCode },
+                );
+                setIsNinVerified(true);
+                setErrors((prev) => {
+                    const copy = { ...prev };
+                    delete copy.nin;
+                    return copy;
+                });
+            }
+        } catch (error) {
+            setNinApiError(error instanceof Error ? error.message : 'Unable to verify the OTP.');
+        } finally {
+            setIsVerifyingOtp(false);
+        }
+    };
+
+    // Partner NGOs
+    const sampleNgos = useMemo(() => [
+        { name: 'Youth Alive Foundation (YAF)', code: 'YAF-4821' },
+        { name: 'ActionAid Nigeria', code: 'AAN-1092' },
+        { name: 'LEAP Africa', code: 'LEAP-7734' },
+        { name: 'Connected Development (CODE)', code: 'CODE-3310' },
+        { name: 'Nigeria Youth SDGs Network', code: 'SDG-5520' },
+        { name: 'Centre for Youth Participation', code: 'CYP-9912' },
+        { name: 'Junior Achievement Nigeria', code: 'JAN-4401' },
+        { name: 'ONE Campaign Nigeria', code: 'ONE-8812' },
+    ], []);
+
+    // MDAs list
+    const mdaList = useMemo(() => [
+        'Federal Ministry of Youth Development (FMYD)',
+        'Federal Ministry of Health and Social Welfare',
+        'Federal Ministry of Education',
+        'Federal Ministry of Innovation, Science and Technology',
+        'Federal Ministry of Labour and Employment',
+        'Federal Ministry of Women Affairs and Social Development',
+        'Federal Ministry of Agriculture and Food Security',
+        'National Information, Technology Development Agency (NITDA)',
+        'National Youth Service Corps (NYSC)',
+        'National Directorate of Employment (NDE)',
+        'Nigerian Education Loan Fund (NELFUND)',
+        'Small and Medium Enterprises Development Agency of Nigeria (SMEDAN)',
+        'National Drugs Law Enforcement Agency (NDLEA)',
+        'Nigerian Data Protection Commission (NDPC)',
+        'Citizenship and Leadership Training Centre (CLTC)',
+        'National Sports Commission',
+    ], []);
+
+    const programmeOptions = useMemo(() => [
+        { value: 'national_youth', label: 'National Youth Policy Validation Workshop' },
+        { value: 'entrepreneurship', label: 'Entrepreneurship Programme for Unemployed Youths' },
+        { value: 'bakeprenuer', label: 'Bakeprenuer Nigeria' },
+        { value: 'youth_migration', label: 'Youth Migration Awareness and Management Programme' },
+        { value: 'african_youth', label: 'African/National Youth Day 2025' },
+    ], []);
+
+    const selectedProgramName = useMemo(() => {
+        const prog = programmeOptions.find(p => p.value === programme);
+        return prog ? prog.label : 'National Youth Policy Validation Workshop';
+    }, [programme, programmeOptions]);
+
+    const filteredNgos = useMemo(() => {
+        if (!youthNgoSearch.trim()) return sampleNgos;
+        return sampleNgos.filter(n => n.name.toLowerCase().includes(youthNgoSearch.toLowerCase()));
+    }, [youthNgoSearch, sampleNgos]);
+
+    const filteredOfficialMdas = useMemo(() => {
+        if (!officialBodySearch.trim()) return mdaList;
+        return mdaList.filter(m => m.toLowerCase().includes(officialBodySearch.toLowerCase()));
+    }, [officialBodySearch, mdaList]);
+
+    const filteredOfficialNgos = useMemo(() => {
+        if (!officialBodySearch.trim()) return sampleNgos.map(n => n.name);
+        return sampleNgos
+            .map(n => n.name)
+            .filter(name => name.toLowerCase().includes(officialBodySearch.toLowerCase()));
+    }, [officialBodySearch, sampleNgos]);
 
     const maritalStatusOptions = [
         { value: 'single', label: 'Single' },
@@ -336,11 +374,11 @@ export default function RegisterPage() {
         { value: 'no_formal', label: 'No Formal Education' },
         { value: 'primary', label: 'Primary' },
         { value: 'secondary', label: 'Secondary' },
-        { value: 'diploma_ond', label: 'Diploma/OND' },
+        { value: 'diploma_ond', label: 'Diploma / OND' },
         { value: 'hnd', label: 'HND' },
-        { value: 'bachelors', label: "Bachelor's" },
-        { value: 'masters', label: "Master's" },
-        { value: 'phd', label: 'PhD' },
+        { value: 'bachelors', label: "Bachelor's Degree" },
+        { value: 'masters', label: "Master's Degree" },
+        { value: 'phd', label: 'Doctorate (PhD)' },
         { value: 'other', label: 'Other' },
     ];
 
@@ -348,250 +386,179 @@ export default function RegisterPage() {
         { value: 'student', label: 'Student' },
         { value: 'unemployed', label: 'Unemployed' },
         { value: 'self_employed', label: 'Self-Employed' },
-        { value: 'employed_public_private', label: 'Employed (Public/Private)' },
+        { value: 'employed_public_private', label: 'Employed (Public / Private)' },
         { value: 'other', label: 'Other' },
     ];
 
-    const steps = isMinistryStaff
-        ? [
-            { number: 1, title: 'Staff Details', desc: 'Official and personal details' },
-            { number: 2, title: 'Review', desc: 'Check your information before submitting' },
-        ]
-        : isGuest
-            ? [
-                { number: 1, title: 'Personal Info', desc: 'Personal and account details' },
-                { number: 4, title: 'Education & Skills', desc: 'Qualifications, skills and experience' },
-                { number: 5, title: 'Review', desc: 'Check your information before submitting' },
-            ]
-        : isFastTrackRegistrant
-            ? [
-                { number: 1, title: 'Personal Info', desc: 'Personal and account details' },
-                { number: 5, title: 'Review', desc: 'Check your information before submitting' },
-            ]
-        : [
-            { number: 1, title: 'Personal Info', desc: 'Personal details' },
-            { number: 2, title: 'Account', desc: 'Login credentials' },
-            { number: 3, title: 'Demographics', desc: 'Origin, zone and accessibility' },
-            { number: 4, title: 'Education & Skills', desc: 'Qualifications, skills and experience' },
-            { number: 5, title: 'Review', desc: 'Check your information before submitting' },
-        ];
+    const expertiseOptions = [
+        { value: 'Policy Formulation', label: 'Policy Formulation' },
+        { value: 'Programme/Project Design', label: 'Programme/Project Design' },
+        { value: 'Resource Mobilisation', label: 'Resource Mobilisation' },
+        { value: 'Monitoring & Evaluation', label: 'Monitoring & Evaluation' },
+        { value: 'Youth Mobilisation', label: 'Youth Mobilisation' },
+        { value: 'Systems Design & Strengthening', label: 'Systems Design & Strengthening' },
+        { value: 'Other', label: 'Other' },
+    ];
 
-    const currentStepIndex = steps.findIndex((step) => step.number === currentStep);
-    const progressPercent = steps.length > 1
-        ? (currentStepIndex / (steps.length - 1)) * 100
-        : 0;
+    const applicationOptions = [
+        { value: 'advocacy', label: 'Advocacy & Youth Engagement' },
+        { value: 'community_development', label: 'Community Development Initiatives' },
+        { value: 'networking', label: 'Networking with other youth stakeholders' },
+        { value: 'strengthen_collaboration', label: 'Strengthen Collaboration between government and youth' },
+        { value: 'other', label: 'Other' },
+    ];
 
-    const handlePrev = () => {
-        const currentStepIndex = steps.findIndex((step) => step.number === currentStep);
-        if (currentStepIndex > 0) {
-            setCurrentStep(steps[currentStepIndex - 1].number);
+    const urgentPriorityOptions = [
+        { value: 'employment_and_job_creation', label: 'Employment and Job Creation' },
+        { value: 'education', label: 'Education and Skill Acquisition' },
+        { value: 'health', label: 'Mental Health and Wellbeing' },
+        { value: 'digital_transformation', label: 'Digital Economy and AI Transformation' },
+        { value: 'political_participation', label: 'Civic & Political Participation' },
+        { value: 'peace_building', label: 'Peace Building & Security' },
+    ];
+
+    // ── VALIDATION RULES ──
+    const validateCurrentStep = (): boolean => {
+        const newErrors: Record<string, string> = {};
+
+        // STEP 1: CATEGORY
+        if (currentStep === 1) {
+            if (registerType === 'individual') {
+                if (youthAffiliation === 'Partner NGO') {
+                    if (!youthNgoSearch.trim()) newErrors.youthNgo = 'Please select or enter your partner NGO.';
+                    if (!youthNgoCode.trim()) newErrors.youthNgoCode = 'Please enter your organization code.';
+                }
+            } else {
+                if (!officialBodySearch.trim()) {
+                    newErrors.officialBody = officialBodyType === 'mda'
+                        ? 'Please specify your ministry, department, or agency.'
+                        : 'Please search and select your organization.';
+                }
+            }
+        }
+
+        // STEP 2: YOUTH PERSONAL INFO OR OFFICIAL DETAILS
+        if (currentStep === 2) {
+            if (registerType === 'individual') {
+                if (requiresNin && !isNinVerified) {
+                    newErrors.nin = 'NIN verification via OTP is required before continuing.';
+                }
+                if (!fullName.trim()) newErrors.fullName = 'Full name is required.';
+                if (!dob.trim()) newErrors.dob = 'Date of birth is required.';
+                if (!phone.trim()) newErrors.phone = 'Phone number is required.';
+            } else {
+                // Official path
+                if (!fullName.trim()) newErrors.fullName = 'Full name is required.';
+                if (!phone.trim()) newErrors.phone = 'Phone number is required.';
+                if (!officialDepartment.trim()) newErrors.officialDepartment = 'Department is required.';
+
+                if (!officialExperience.trim()) {
+                    newErrors.officialExperience = 'Years of experience is required.';
+                } else if (!/^\d{1,2}$/.test(officialExperience)) {
+                    newErrors.officialExperience = 'Please enter a valid number of years (maximum 2 digits).';
+                }
+
+                if (!email.trim()) {
+                    newErrors.email = 'Official email is required.';
+                } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                    newErrors.email = 'Please enter a valid email address.';
+                } else {
+                    const domain = email.split('@')[1]?.toLowerCase();
+                    if (domain && PERSONAL_EMAIL_DOMAINS.includes(domain)) {
+                        newErrors.email = 'Personal email addresses (Gmail, Yahoo, etc.) are rejected. Please use your official organization domain.';
+                    }
+                }
+            }
+        }
+
+        // YOUTH STEP 3: ACCOUNT & LOCATION
+        if (registerType === 'individual' && currentStep === 3) {
+            if (!email.trim()) {
+                newErrors.email = 'Email address is required.';
+            } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                newErrors.email = 'Please enter a valid email address.';
+            }
+            if (password.length < 8) {
+                newErrors.password = 'Password must be at least 8 characters.';
+            }
+            if (password !== confirmPassword) {
+                newErrors.confirmPassword = 'Passwords do not match.';
+            }
+            if (!stateOfResidence) {
+                newErrors.stateOfResidence = 'State of residence is required.';
+            }
+            if (!lgaOfResidence) {
+                newErrors.lgaOfResidence = 'LGA of residence is required.';
+            }
+        }
+
+        // YOUTH STEP 4: DEMOGRAPHICS
+        if (registerType === 'individual' && currentStep === 4) {
+            if (!stateOfOrigin) newErrors.stateOfOrigin = 'State of origin is required.';
+            if (!lgaOfOrigin) newErrors.lgaOfOrigin = 'LGA of origin is required.';
+            if (disabilityStatus.length === 0) newErrors.disability = 'Please select disability status (select None if not applicable).';
+            if (disabilityStatus.includes('other') && !otherDisability.trim()) {
+                newErrors.otherDisability = 'Please specify disability.';
+            }
+        }
+
+        // YOUTH STEP 5: EDUCATION & SKILLS
+        if (registerType === 'individual' && currentStep === 5) {
+            if (!skillsInterest.trim()) newErrors.skillsInterest = 'Please mention your key trade, skills, or area of interest.';
+        }
+
+        // STEP: PROGRAM & QUESTIONS
+        // For youth: Step 6. For official: Step 3.
+        const isProgramStep = (registerType === 'individual' && currentStep === 6) || (registerType === 'official' && currentStep === 3);
+        if (isProgramStep) {
+            if (registerType === 'individual') {
+                if (!reason.trim()) newErrors.reason = 'Please state why you want to participate.';
+                if (!expectation.trim()) newErrors.expectation = 'Please describe your expectations.';
+            } else {
+                if (!officialGoal.trim()) newErrors.officialGoal = 'Please state what your body plans to achieve through this program.';
+            }
+        }
+
+        setErrors(newErrors);
+        return Object.keys(newErrors).length === 0;
+    };
+
+    const handleContinue = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (validateCurrentStep()) {
+            setErrors({});
+            setCurrentStep(prev => prev + 1);
         }
     };
 
     const handleBack = () => {
+        setErrors({});
         if (currentStep > 1) {
-            handlePrev();
-            return;
+            setCurrentStep(prev => prev - 1);
         }
-        router.back();
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setApiError('');
-
-        // Step 1 cross-field validation
-        if (currentStep === 1) {
-            if (requiresNin && !isNinVerified) {
-                setApiError('Complete NIN lookup and OTP verification before continuing.');
-                return;
-            }
-            if (isFastTrackRegistrant || isGuest) {
-                if (password.length < 8) {
-                    const passwordElem = document.getElementById('password') as HTMLInputElement;
-                    if (passwordElem) {
-                        passwordElem.setCustomValidity('Password must be at least 8 characters');
-                        passwordElem.reportValidity();
-                    }
-                    return;
-                }
-                if (password !== confirmPassword) {
-                    const confirmElem = document.getElementById('confirmPassword') as HTMLInputElement;
-                    if (confirmElem) {
-                        confirmElem.setCustomValidity('Passwords do not match');
-                        confirmElem.reportValidity();
-                    }
-                    return;
-                }
-            }
-            if (isMinistryStaff) {
-                if (!isOfficialGovernmentEmail(email)) {
-                    const emailElem = document.getElementById('email') as HTMLInputElement;
-                    emailElem?.setCustomValidity('Use your official government email address ending in .gov.ng.');
-                    emailElem?.reportValidity();
-                    return;
-                }
-            }
-            setCurrentStep(isFastTrackRegistrant ? 5 : isGuest ? 4 : 2);
-            return;
-        }
-
-        // Step 2 cross-field validation
-        if (currentStep === 2 && !isMinistryStaff) {
-            if (password.length < 8) {
-                const passwordElem = document.getElementById('password') as HTMLInputElement;
-                if (passwordElem) {
-                    passwordElem.setCustomValidity('Password must be at least 8 characters');
-                    passwordElem.reportValidity();
-                }
-                return;
-            }
-            if (password !== confirmPassword) {
-                const confirmElem = document.getElementById('confirmPassword') as HTMLInputElement;
-                if (confirmElem) {
-                    confirmElem.setCustomValidity('Passwords do not match');
-                    confirmElem.reportValidity();
-                }
-                return;
-            }
-            const emailElem = document.getElementById('email') as HTMLInputElement;
-            emailElem?.setCustomValidity('');
-            setCurrentStep(3);
-            return;
-        }
-
-        // Step 3 cross-field validation
-        if (currentStep === 3 && !isMinistryStaff) {
-            if (disabilityStatus.length === 0) {
-                const firstBox = document.getElementById('disability-none') as HTMLInputElement;
-                if (firstBox) {
-                    firstBox.setCustomValidity('Please select at least one option');
-                    firstBox.reportValidity();
-                }
-                return;
-            }
-            setCurrentStep(4);
-            return;
-        }
-
-        if (currentStep === 4 && !isMinistryStaff) {
-            setCurrentStep(5);
-            return;
-        }
-
+    // Final Submission
+    const handleFinalSubmit = () => {
         setIsSubmitting(true);
+        const randomRef = 'UREP-FMYD-' + Math.floor(100000 + Math.random() * 900000);
         try {
-            if (isMinistryStaff) {
-                const staffRegistration = await postToApi<{
-                    id: string;
-                    official_email: string;
-                    urep_code: string;
-                    access_token?: string;
-                    token_type?: string;
-                    expires_in?: number;
-                }>('/api/auth/staff/register', {
-                    official_email: email,
-                    full_name: name,
-                    phone_number: phoneNumber,
-                    gender,
-                    staff_id: staffId,
-                });
-                storeUserAuth(staffRegistration);
-
-                if (!staffRegistration.id) {
-                    throw new Error('The registration service did not return a staff ID. Please try again.');
-                }
-                if (!staffRegistration.urep_code?.trim()) {
-                    throw new Error('The registration service did not return a reference code. Please contact support.');
-                }
-
-                try {
-                    sessionStorage.setItem(REGISTRATION_REFERENCE_KEY, staffRegistration.urep_code.trim());
-                } catch {
-                    throw new Error('Your staff record was created, but browser storage is blocked. Enable storage and retry.');
-                }
-
-                router.push('/success');
-                return;
-            }
-
-            const requestedProgramme = new URLSearchParams(window.location.search).get('program');
-            const selectedProgramme = programmeOptions.find((option) => option.value === requestedProgramme)?.value
-                || programme;
-            let userId = registeredUserId;
-            let referenceCode = registrationReference;
-            if (!userId) {
-                const registration = await postToApi<{
-                    id: string;
-                    email: string;
-                    urep_code: string;
-                    access_token?: string;
-                    token_type?: string;
-                    expires_in?: number;
-                }>('/api/auth/register', {
-                    full_name: name,
-                    email,
-                    password,
-                    registrant_type: registrantType,
-                    selected_program: selectedProgramme || 'general',
-                    organization,
-                    organization_code: organizationCode,
-                    ...(registrantType === 'govt_agency' ? { government_agency: organization } : {}),
-                    phone_number: phoneNumber,
-                    gender,
-                    state_of_residence: stateOfResidence,
-                    lga_of_residence: lgaOfResidence,
-                });
-                storeUserAuth(registration);
-
-                if (!registration.id) {
-                    throw new Error('The registration service did not return a user ID. Please try again.');
-                }
-                if (!registration.urep_code?.trim()) {
-                    throw new Error('The registration service did not return a reference code. Please contact support.');
-                }
-
-                userId = registration.id;
-                referenceCode = registration.urep_code.trim();
-                setRegisteredUserId(userId);
-                setRegistrationReference(referenceCode);
-            }
-
-            try {
-                sessionStorage.setItem(REGISTERED_USER_ID_KEY, userId);
-                if (referenceCode) {
-                    sessionStorage.setItem(REGISTRATION_REFERENCE_KEY, referenceCode);
-                }
-                sessionStorage.setItem(REGISTRATION_CONTEXT_KEY, JSON.stringify({
-                    organization,
-                    state_of_residence: stateOfResidence,
-                }));
-            } catch {
-                throw new Error('Your account was created, but browser storage is blocked. Enable storage and retry.');
-            }
-
-            if (!isFastTrackRegistrant) {
-                await postToApi(`/api/auth/users/${encodeURIComponent(userId)}/profile`, {
-                    state_of_origin: isGuest ? 'Not provided' : stateOfOrigin,
-                    lga_of_origin: isGuest ? 'Not provided' : lgaOfOrigin,
-                    marital_status: isGuest ? 'Not provided' : maritalStatus,
-                    disability: disabilityStatus
-                        .map((value) => value === 'other' && otherDisability ? `other: ${otherDisability}` : value)
-                        .join(', '),
-                    education_level: educationLevel === 'other' ? otherEducation : educationLevel,
-                    occupation_status: occupationStatus === 'other' ? otherOccupation : occupationStatus,
-                    skills,
-                    area_of_interest: areasOfInterest,
-                    years_of_experience: yearsExperience,
-                });
-            }
-
-            router.push(isMinistryStaff ? '/dashboard' : selectedProgramme ? `/programs/${selectedProgramme}` : '/');
-        } catch (error) {
-            setApiError(error instanceof Error ? error.message : 'Unable to complete registration. Please try again.');
-        } finally {
-            setIsSubmitting(false);
+            sessionStorage.setItem(REGISTRATION_REFERENCE_KEY, randomRef);
+            sessionStorage.setItem(REGISTERED_USER_ID_KEY, randomRef);
+            sessionStorage.setItem('urep_user_fullname', fullName);
+            sessionStorage.setItem('urep_user_email', email);
+            sessionStorage.setItem('urep_user_phone', phone);
+            sessionStorage.setItem('urep_program', programme);
+            sessionStorage.setItem('urep_register_type', registerType);
+            if (nin) sessionStorage.setItem('urep_user_nin', nin);
+        } catch (err) {
+            console.error('Session storage error:', err);
         }
+
+        setTimeout(() => {
+            setIsSubmitting(false);
+            router.push('/success');
+        }, 600);
     };
 
     return (
@@ -617,591 +584,1419 @@ export default function RegisterPage() {
             </Link>
 
             <main className="w-full max-w-2xl mx-auto px-4 sm:px-6 my-auto pt-16 sm:pt-4">
-                {/* Heading */}
-                <div className="text-center mb-3">
-                    <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
-                        {isMinistryStaff ? 'Ministry Staff Sign Up' : 'Create your account'}
-                    </h1>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                        {isMinistryStaff
-                            ? 'Create a staff account with your official government email'
-                            : isFastTrackRegistrant
-                                ? 'Quick registration — complete your details, then review'
-                                : isGuest
-                                    ? 'Quick registration — complete your details, then continue to education and skills'
-                                    : `Join the Unified Registration Portal in ${totalSteps} steps`}
-                    </p>
-                </div>
-
-                {/* Progressive Stepper */}
-                <div className="mb-4">
-                    <div className="flex items-center justify-between relative max-w-lg mx-auto px-2">
-                        <div className="absolute top-3.5 left-6 right-6 h-0.5 bg-gray-200 -z-0" />
-                        <div
-                            className="absolute top-3.5 left-6 h-0.5 bg-[#277B12] -z-0 transition-all duration-300"
-                            style={{ width: progressPercent === 100 ? 'calc(100% - 48px)' : `calc(${progressPercent}% - 24px)` }}
-                        />
-                        {steps.map((s, index) => {
-                            const isCompleted = index < currentStepIndex;
-                            const isCurrent = index === currentStepIndex;
-                            return (
-                                <div key={s.number} className="flex flex-col items-center z-10 bg-white px-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            if (index < currentStepIndex) {
-                                                setCurrentStep(s.number);
-                                            }
-                                        }}
-                                        disabled={index > currentStepIndex}
-                                        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center font-bold text-xs transition-all duration-200 ${isCompleted
-                                                ? 'bg-[#277B12] text-white hover:bg-[#1b5c0d] cursor-pointer'
+                {/* Stepper Navigation */}
+                <div className="mb-6">
+                    {/* Mobile Stepper View: Clean & 100% fits within screen with zero horizontal scrollbar */}
+                    <div className="sm:hidden pb-3 border-b border-gray-100">
+                        <div className="flex items-center justify-between gap-1 mb-2">
+                            {activeSteps.map((step) => {
+                                const isCompleted = currentStep > step.number;
+                                const isCurrent = currentStep === step.number;
+                                return (
+                                    <div key={step.number} className="flex-1 flex items-center">
+                                        <div
+                                            className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold mx-auto transition-all duration-200 ${isCompleted
+                                                ? 'bg-[#277B12] text-white'
                                                 : isCurrent
-                                                    ? 'border-2 border-[#277B12] bg-white text-[#277B12] ring-2 ring-green-100'
-                                                    : 'border-2 border-gray-200 bg-white text-gray-400 cursor-not-allowed'
-                                            }`}
-                                    >
-                                        {isCompleted ? <Check size={14} /> : index + 1}
-                                    </button>
-                                    <span className={`text-[10px] sm:text-xs mt-1 hidden sm:block font-medium ${isCurrent ? 'text-[#277B12] font-semibold' : isCompleted ? 'text-gray-700' : 'text-gray-400'
-                                        }`}>
-                                        {s.title}
-                                    </span>
-                                </div>
+                                                    ? 'border-2 border-[#277B12] text-[#277B12] bg-white ring-2 ring-emerald-50'
+                                                    : 'border border-gray-200 text-gray-400 bg-white'
+                                                }`}
+                                        >
+                                            {isCompleted ? <Check size={12} className="stroke-[3]" /> : step.number}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        <div className="flex items-center justify-between text-xs px-1">
+                            <span className="font-semibold text-gray-500">
+                                Step {currentStep} of {totalSteps}
+                            </span>
+                            <span className="font-bold text-[#277B12]">
+                                {activeSteps[currentStep - 1]?.label}
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Desktop / Tablet Stepper View: Fits horizontally with zero horizontal scrollbar */}
+                    <div className="hidden sm:flex items-center justify-between gap-1.5 pb-4 border-b border-gray-100 no-scrollbar overflow-hidden">
+                        {activeSteps.map((step, idx) => {
+                            const isCompleted = currentStep > step.number;
+                            const isCurrent = currentStep === step.number;
+                            return (
+                                <React.Fragment key={step.number}>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <div
+                                            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-200 ${isCompleted
+                                                ? 'bg-[#277B12] text-white'
+                                                : isCurrent
+                                                    ? 'border-2 border-[#277B12] text-[#277B12] bg-white ring-2 ring-emerald-50'
+                                                    : 'border border-gray-300 text-gray-400 bg-white'
+                                                }`}
+                                        >
+                                            {isCompleted ? <Check size={13} className="stroke-[3]" /> : step.number}
+                                        </div>
+                                        <span
+                                            className={`text-xs font-medium whitespace-nowrap ${isCurrent
+                                                ? 'text-gray-900 font-bold'
+                                                : isCompleted
+                                                    ? 'text-[#277B12] font-semibold'
+                                                    : 'text-gray-400'
+                                                }`}
+                                        >
+                                            {step.label}
+                                        </span>
+                                    </div>
+                                    {idx < activeSteps.length - 1 && (
+                                        <span className="text-gray-300 select-none hidden lg:inline">—</span>
+                                    )}
+                                </React.Fragment>
                             );
                         })}
                     </div>
                 </div>
 
-                {/* Active Section Header */}
-                <div className="mb-3 flex items-center justify-between">
-                    <div>
-                        <span className="text-[10px] font-semibold text-[#277B12] uppercase tracking-wider">
-                            Step {currentStepIndex + 1} of {steps.length}
-                        </span>
-                        <h2 className="text-base sm:text-lg font-bold text-gray-900">
-                            {steps.find((step) => step.number === currentStep)?.title}
-                        </h2>
-                    </div>
-                    <span className="text-xs text-gray-400 hidden sm:block">
-                        {steps.find((step) => step.number === currentStep)?.desc}
-                    </span>
-                </div>
+                {/* ── STEP 1: CATEGORY (FOR BOTH) ── */}
+                {currentStep === 1 && (
+                    <form onSubmit={handleContinue} className="space-y-6 animate-in fade-in duration-200">
+                        <div>
+                            <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-3">
+                                How are you registering?
+                            </h2>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                {/* Card 1: Individual Youth */}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setRegisterType('individual');
+                                        setErrors({});
+                                    }}
+                                    className={`p-5 rounded-xl border-2 text-left transition-all cursor-pointer flex flex-col justify-between ${registerType === 'individual'
+                                        ? 'border-[#277B12] bg-emerald-50/30 ring-2 ring-emerald-100/80 shadow-xs'
+                                        : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50/50'
+                                        }`}
+                                >
+                                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center mb-4 ${registerType === 'individual' ? 'text-[#277B12]' : 'text-gray-500'
+                                        }`}>
+                                        <User size={26} className="stroke-[2.2]" />
+                                    </div>
+                                    <div>
+                                        <h3 className="font-bold text-gray-900 text-sm sm:text-base leading-tight">
+                                            Register as an individual youth
+                                        </h3>
+                                        <p className="text-xs sm:text-sm text-gray-500 mt-1">
+                                            Sign up as yourself
+                                        </p>
+                                    </div>
+                                </button>
 
-                {/* Form Body - Native HTML5 Validation */}
-                <form onSubmit={handleSubmit} className="space-y-2.5">
-                    {apiError && (
-                        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                            {apiError}
-                        </p>
-                    )}
+                                {/* Card 2: Official of a Body */}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setRegisterType('official');
+                                        setErrors({});
+                                    }}
+                                    className={`p-5 rounded-xl border-2 text-left transition-all cursor-pointer flex flex-col justify-between ${registerType === 'official'
+                                        ? 'border-[#277B12] bg-emerald-50/30 ring-2 ring-emerald-100/80 shadow-xs'
+                                        : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50/50'
+                                        }`}
+                                >
+                                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center mb-4 ${registerType === 'official' ? 'text-[#277B12]' : 'text-gray-500'
+                                        }`}>
+                                        <Building2 size={26} className="stroke-[2.2]" />
+                                    </div>
+                                    <div>
+                                        <h3 className="font-bold text-gray-900 text-sm sm:text-base leading-tight">
+                                            Register as an official of a body
+                                        </h3>
+                                        <p className="text-xs sm:text-sm text-gray-500 mt-1">
+                                            Sign up for an MDA or NGO
+                                        </p>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
 
-                    {/* ── STEP 1: Personal Information ── */}
-                    {currentStep === 1 && (
-                        <div className="space-y-3 animate-in fade-in duration-200">
-                            <TextField
-                                type="dropdown"
-                                label="Registration Type"
-                                placeholder="Select registration type"
-                                value={registrantType}
-                                onChange={handleRegistrantTypeChange}
-                                options={registrantTypeOptions}
-                                required
-                                id="registrantType"
-                            />
-
-                            {requiresNin && (
-                                <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 space-y-3">
-                                    <TextField
-                                        type="text"
-                                        label="National Identity Number (NIN)"
-                                        placeholder="Enter 11-digit NIN"
-                                        value={nin}
-                                        onChange={(value) => {
-                                            setNin(value.replace(/\D/g, '').slice(0, 11));
-                                            setIsNinVerified(false);
-                                            setOtpRequestId('');
-                                            setOtpCode('');
-                                        }}
-                                        required
-                                        id="nin"
-                                        disabled={isNinVerified}
-                                    />
-                                    {!otpRequestId ? (
+                        {/* Individual Youth Affiliation Selection */}
+                        {registerType === 'individual' && (
+                            <div className="space-y-4 pt-2 border-t border-gray-100 animate-in fade-in duration-200">
+                                <div>
+                                    <label className="block text-sm font-bold text-gray-900 mb-2">
+                                        Your affiliation
+                                    </label>
+                                    <div className="flex gap-3">
                                         <button
                                             type="button"
-                                            onClick={handleSendNinOtp}
-                                            disabled={isSendingOtp}
-                                            className="rounded-lg bg-[#277B12] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                                            onClick={() => {
+                                                setYouthAffiliation('FMYD');
+                                                setNin('');
+                                                setOtpCode('');
+                                                setOtpRequestId('');
+                                                setIsNinVerified(false);
+                                                setNinApiError('');
+                                                setNinDemoHint('');
+                                                setErrors({});
+                                            }}
+                                            className={`px-6 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer border ${youthAffiliation === 'FMYD'
+                                                ? 'bg-[#277B12] text-white border-[#277B12] shadow-xs'
+                                                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                                                }`}
                                         >
-                                            {isSendingOtp ? 'Sending OTP...' : 'Lookup NIN and Send OTP'}
+                                            FMYD
                                         </button>
-                                    ) : (
-                                        <div className="flex flex-col sm:flex-row gap-2">
-                                            <TextField
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setYouthAffiliation('Partner NGO');
+                                                setErrors({});
+                                            }}
+                                            className={`px-6 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer border ${youthAffiliation === 'Partner NGO'
+                                                ? 'bg-[#277B12] text-white border-[#277B12] shadow-xs'
+                                                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                                                }`}
+                                        >
+                                            Partner NGO
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {youthAffiliation === 'Partner NGO' && (
+                                    <div className="space-y-4">
+                                        <div>
+                                            <label htmlFor="youthNgo" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                                Partner NGO
+                                            </label>
+                                            <input
                                                 type="text"
-                                                label="OTP Code"
-                                                placeholder="Enter 6-digit OTP"
-                                                value={otpCode}
-                                                onChange={(value) => setOtpCode(value.replace(/\D/g, '').slice(0, 6))}
-                                                required
+                                                id="youthNgo"
+                                                list="ngoOptions"
+                                                value={youthNgoSearch}
+                                                onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    setYouthNgoSearch(val);
+                                                    const matched = sampleNgos.find(n => n.name.toLowerCase() === val.toLowerCase());
+                                                    if (matched) setYouthNgoCode(matched.code);
+                                                }}
+                                                placeholder="Search or type your NGO name"
+                                                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                            />
+                                            <datalist id="ngoOptions">
+                                                {filteredNgos.map(n => (
+                                                    <option key={n.name} value={n.name} />
+                                                ))}
+                                            </datalist>
+                                            {errors.youthNgo && (
+                                                <p className="text-xs text-red-600 mt-1 font-medium">{errors.youthNgo}</p>
+                                            )}
+                                        </div>
+
+                                        <div>
+                                            <label htmlFor="youthNgoCode" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                                Organization code*
+                                            </label>
+                                            <input
+                                                type="text"
+                                                id="youthNgoCode"
+                                                value={youthNgoCode}
+                                                onChange={(e) => setYouthNgoCode(e.target.value)}
+                                                placeholder="Enter the code from your NGO"
+                                                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                            />
+                                            {errors.youthNgoCode && (
+                                                <p className="text-xs text-red-600 mt-1 font-medium">{errors.youthNgoCode}</p>
+                                            )}
+                                            <p className="text-xs text-gray-500 mt-1.5">
+                                                Your NGO coordinator gives you this code.
+                                            </p>
+                                            <p className="text-xs text-gray-600 mt-1 flex items-center gap-1.5">
+                                                <span>Demo code for this NGO:</span>
+                                                <span className="font-mono bg-gray-100 text-gray-800 px-2 py-0.5 rounded text-[11px] font-bold">
+                                                    {youthNgoCode || 'YAF-4821'}
+                                                </span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Official Body Selection */}
+                        {registerType === 'official' && (
+                            <div className="space-y-4 pt-2 border-t border-gray-100 animate-in fade-in duration-200">
+                                <div>
+                                    <label className="block text-sm font-bold text-gray-900 mb-2">
+                                        Type of body
+                                    </label>
+                                    <div className="flex flex-wrap gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setOfficialBodyType('mda');
+                                                setOfficialBodySearch('');
+                                                setErrors({});
+                                            }}
+                                            className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer border ${officialBodyType === 'mda'
+                                                ? 'bg-[#277B12] text-white border-[#277B12] shadow-xs'
+                                                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                                                }`}
+                                        >
+                                            Public sector (MDA)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setOfficialBodyType('ngo');
+                                                setOfficialBodySearch('');
+                                                setErrors({});
+                                            }}
+                                            className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer border ${officialBodyType === 'ngo'
+                                                ? 'bg-[#277B12] text-white border-[#277B12] shadow-xs'
+                                                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                                                }`}
+                                        >
+                                            Private sector (NGO)
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {officialBodyType === 'mda' ? (
+                                    <div>
+                                        <label htmlFor="officialMda" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                            Your ministry, department, or agency
+                                        </label>
+                                        <input
+                                            type="text"
+                                            id="officialMda"
+                                            list="mdaOptions"
+                                            value={officialBodySearch}
+                                            onChange={(e) => setOfficialBodySearch(e.target.value)}
+                                            placeholder="Type FMYD or Health"
+                                            className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                        />
+                                        <datalist id="mdaOptions">
+                                            {filteredOfficialMdas.map(m => (
+                                                <option key={m} value={m} />
+                                            ))}
+                                        </datalist>
+                                        {errors.officialBody && (
+                                            <p className="text-xs text-red-600 mt-1 font-medium">{errors.officialBody}</p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div>
+                                        <label htmlFor="officialNgo" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                            Your organization
+                                        </label>
+                                        <input
+                                            type="text"
+                                            id="officialNgo"
+                                            list="officialNgoOptions"
+                                            value={officialBodySearch}
+                                            onChange={(e) => setOfficialBodySearch(e.target.value)}
+                                            placeholder="Search NGOs"
+                                            className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                        />
+                                        <datalist id="officialNgoOptions">
+                                            {filteredOfficialNgos.map(n => (
+                                                <option key={n} value={n} />
+                                            ))}
+                                        </datalist>
+                                        {errors.officialBody && (
+                                            <p className="text-xs text-red-600 mt-1 font-medium">{errors.officialBody}</p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Continue Button */}
+                        <div className="flex justify-end pt-4">
+                            <button
+                                type="submit"
+                                className="bg-[#277B12] hover:bg-[#1b5c0d] text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-xs cursor-pointer hover:scale-101"
+                            >
+                                <span>Continue</span>
+                                <ArrowRight size={16} />
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {/* ── STEP 2 (YOUTH): PERSONAL INFO ── */}
+                {registerType === 'individual' && currentStep === 2 && (
+                    <form onSubmit={handleContinue} className="space-y-4 animate-in fade-in duration-200">
+                        {/* NIN Verification Block (Required for Partner NGO youth) */}
+                        {requiresNin && (
+                            <div className="bg-emerald-50/40 border border-emerald-200/80 rounded-xl p-4 sm:p-5 space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <ShieldCheck size={18} className="text-[#277B12] shrink-0" />
+                                        <span className="text-sm font-bold text-gray-900">
+                                            National Identity Number (NIN)
+                                        </span>
+                                    </div>
+                                    {isNinVerified && (
+                                        <span className="inline-flex items-center gap-1 bg-[#277B12] text-white text-[11px] font-bold px-2 py-0.5 rounded-full">
+                                            <Check size={11} className="stroke-[3]" />
+                                            <span>Verified</span>
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-xs text-gray-600">
+                                    For partner NGO registration, please verify your NIN. Your personal details will be filled automatically via OTP.
+                                </p>
+
+                                <div>
+                                    <label htmlFor="nin" className="block text-xs font-bold text-gray-700 mb-1">
+                                        11-digit NIN <span className="text-red-500">*</span>
+                                    </label>
+                                    <div className="flex flex-col sm:flex-row gap-2">
+                                        <input
+                                            type="text"
+                                            id="nin"
+                                            inputMode="numeric"
+                                            maxLength={11}
+                                            value={nin}
+                                            disabled={isNinVerified}
+                                            onChange={(e) => {
+                                                setNin(e.target.value.replace(/\D/g, '').slice(0, 11));
+                                                setIsNinVerified(false);
+                                                setOtpRequestId('');
+                                                setOtpCode('');
+                                                setNinApiError('');
+                                            }}
+                                            placeholder="Enter 11-digit NIN"
+                                            className="w-full px-3.5 py-2.5 text-sm font-mono tracking-wider border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12] disabled:bg-gray-100 disabled:text-gray-500"
+                                        />
+                                        {!isNinVerified && (
+                                            <button
+                                                type="button"
+                                                onClick={handleSendNinOtp}
+                                                disabled={isSendingOtp || nin.length !== 11}
+                                                className="shrink-0 bg-[#277B12] hover:bg-[#1b5c0d] text-white font-semibold text-xs px-4 py-2.5 rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                            >
+                                                {isSendingOtp ? (
+                                                    <>
+                                                        <Loader2 size={14} className="animate-spin" />
+                                                        <span>Sending OTP...</span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <KeyRound size={14} />
+                                                        <span>{otpRequestId ? 'Resend OTP' : 'Lookup NIN & Send OTP'}</span>
+                                                    </>
+                                                )}
+                                            </button>
+                                        )}
+                                    </div>
+                                    {errors.nin && (
+                                        <p className="text-xs text-red-600 mt-1 font-medium">{errors.nin}</p>
+                                    )}
+                                </div>
+
+                                {/* OTP Input field if OTP has been requested */}
+                                {otpRequestId && !isNinVerified && (
+                                    <div className="pt-3 border-t border-emerald-200/60 space-y-2 animate-in fade-in duration-200">
+                                        <label htmlFor="otpCode" className="block text-xs font-bold text-gray-700">
+                                            Enter 6-digit OTP code <span className="text-red-500">*</span>
+                                        </label>
+                                        <div className="flex flex-col sm:flex-row gap-2">
+                                            <input
+                                                type="text"
                                                 id="otpCode"
-                                                disabled={isNinVerified}
+                                                inputMode="numeric"
+                                                maxLength={6}
+                                                value={otpCode}
+                                                onChange={(e) => {
+                                                    setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                                                    setNinApiError('');
+                                                }}
+                                                placeholder="Enter 6-digit OTP"
+                                                className="w-full px-3.5 py-2.5 text-sm font-mono tracking-widest text-center border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
                                             />
                                             <button
                                                 type="button"
                                                 onClick={handleVerifyNinOtp}
-                                                disabled={isVerifyingOtp || isNinVerified}
-                                                className="self-end mb-1 rounded-lg bg-[#277B12] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                                                disabled={isVerifyingOtp || otpCode.length !== 6}
+                                                className="shrink-0 bg-[#277B12] hover:bg-[#1b5c0d] text-white font-semibold text-xs px-5 py-2.5 rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                             >
-                                                {isNinVerified ? 'Verified' : isVerifyingOtp ? 'Verifying...' : 'Verify OTP'}
+                                                {isVerifyingOtp ? (
+                                                    <>
+                                                        <Loader2 size={14} className="animate-spin" />
+                                                        <span>Verifying...</span>
+                                                    </>
+                                                ) : (
+                                                    <span>Verify OTP</span>
+                                                )}
                                             </button>
                                         </div>
-                                    )}
-                                </div>
-                            )}
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 pt-1">
-                                <TextField
-                                    type="text"
-                                    label="Full Name"
-                                    placeholder="Enter your full name"
-                                    value={name}
-                                    onChange={setName}
-                                    id="name"
-                                    required
-                                    readOnly={requiresNin}
-                                />
-                                <TextField
-                                    type="text"
-                                    label="Phone Number"
-                                    placeholder="Enter your phone number"
-                                    value={phoneNumber}
-                                    onChange={setPhoneNumber}
-                                    id="phoneNumber"
-                                    required
-                                    readOnly={requiresNin}
-                                />
-                                <TextField
-                                    type="dropdown"
-                                    label="Gender"
-                                    placeholder="Select gender"
-                                    value={gender}
-                                    onChange={setGender}
-                                    options={genderOptions}
-                                    id="gender"
-                                    required
-                                />
-                                {isMinistryStaff && (
-                                    <>
-                                        <TextField
-                                            type="email"
-                                            label="Official Government Email"
-                                            placeholder="name@agency.gov.ng"
-                                            value={email}
-                                            onChange={(value) => {
-                                                setEmail(value);
-                                                (document.getElementById('email') as HTMLInputElement | null)?.setCustomValidity('');
-                                            }}
-                                            required
-                                            id="email"
-                                            hint="Staff accounts require an official .gov.ng email address."
-                                        />
-                                        <TextField
-                                            type="text"
-                                            label="Staff ID"
-                                            placeholder="Enter your staff ID"
-                                            value={staffId}
-                                            onChange={setStaffId}
-                                            required
-                                            id="staffId"
-                                        />
-                                    </>
+                                    </div>
                                 )}
-                                {(isFastTrackRegistrant || isGuest) && (
-                                    <>
-                                        <TextField
-                                            type="email"
-                                            label="Email Address"
-                                            placeholder="you@example.com"
-                                            value={email}
-                                            onChange={(value) => {
-                                                setEmail(value);
-                                                (document.getElementById('email') as HTMLInputElement | null)?.setCustomValidity('');
-                                            }}
-                                            required
-                                            id="email"
-                                        />
-                                        <TextField
-                                            type="password"
-                                            label="Password"
-                                            placeholder="Create password"
-                                            value={password}
-                                            onChange={handlePasswordChange}
-                                            required
-                                            id="password"
-                                        />
-                                        <TextField
-                                            type="password"
-                                            label="Confirm Password"
-                                            placeholder="Re-enter password"
-                                            value={confirmPassword}
-                                            onChange={handleConfirmPasswordChange}
-                                            required
-                                            id="confirmPassword"
-                                        />
-                                    </>
+
+                                {ninDemoHint && (
+                                    <p className="text-xs text-emerald-800 bg-emerald-100/70 border border-emerald-300/60 rounded-md px-2.5 py-1.5 font-medium">
+                                        💡 {ninDemoHint}
+                                    </p>
                                 )}
-                            </div>
-                            {!isMinistryStaff && (
-                                <>
-                                    <TextField
-                                        type={registrantType === 'govt_agency' ? 'dropdown' : 'text'}
-                                        label="Organization"
-                                        placeholder={registrantType === 'govt_agency' ? 'Select your agency' : 'Enter your organization'}
-                                        value={organization}
-                                        onChange={setOrganization}
-                                        options={registrantType === 'govt_agency' ? governmentAgencyOptions : undefined}
-                                        required
-                                        id="organization"
-                                    />
-                                    <TextField
-                                        type="text"
-                                        label="Organization Code"
-                                        placeholder="Enter your organization code"
-                                        value={organizationCode}
-                                        onChange={setOrganizationCode}
-                                        required
-                                        id="organizationCode"
-                                    />
-                                </>
-                            )}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-                                <TextField
-                                    type="dropdown"
-                                    label="State of Residence"
-                                    placeholder="Select State"
-                                    value={stateOfResidence}
-                                    onChange={handleStateOfResidenceChange}
-                                    options={stateOptions}
-                                    required={!isMinistryStaff}
-                                    disabled={isMinistryStaff}
-                                    id="stateOfResidence"
-                                />
-                                <TextField
-                                    type="dropdown"
-                                    label="LGA of Residence"
-                                    placeholder="Select LGA"
-                                    value={lgaOfResidence}
-                                    onChange={setLgaOfResidence}
-                                    options={lgaOfResidenceOptions}
-                                    required={!isMinistryStaff}
-                                    disabled={isMinistryStaff}
-                                    id="lgaOfResidence"
-                                />
-                            </div>
-                        </div>
-                    )}
 
-                    {/* ── STEP 2: Account Details ── */}
-                    {currentStep === 2 && !isMinistryStaff && (
-                        <div className="space-y-3 animate-in fade-in duration-200">
-                            <TextField
-                                type="email"
-                                label="Email Address"
-                                placeholder="you@example.com"
-                                value={email}
-                                onChange={(value) => {
-                                    setEmail(value);
-                                    (document.getElementById('email') as HTMLInputElement | null)?.setCustomValidity('');
-                                }}
-                                required
-                                id="email"
-                            />
+                                {ninApiError && (
+                                    <p className="text-xs text-red-600 font-medium flex items-center gap-1">
+                                        <AlertCircle size={13} className="shrink-0" />
+                                        <span>{ninApiError}</span>
+                                    </p>
+                                )}
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-                                <TextField
-                                    type="password"
-                                    label="Password"
-                                    placeholder="Create password"
-                                    value={password}
-                                    onChange={handlePasswordChange}
-                                    required
-                                    id="password"
-                                />
-                                <TextField
-                                    type="password"
-                                    label="Confirm Password"
-                                    placeholder="Re-enter password"
-                                    value={confirmPassword}
-                                    onChange={handleConfirmPasswordChange}
-                                    required
-                                    id="confirmPassword"
-                                />
-                            </div>
-
-                        </div>
-                    )}
-
-                    {/* ── STEP 3: Demographics ── */}
-                    {currentStep === 3 && !isMinistryStaff && (
-                        <div className="space-y-3 animate-in fade-in duration-200">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-                                <TextField
-                                    type="dropdown"
-                                    label="State of Origin"
-                                    placeholder="Select State"
-                                    value={stateOfOrigin}
-                                    onChange={handleStateOfOriginChange}
-                                    options={stateOptions}
-                                    required
-                                    id="stateOfOrigin"
-                                />
-                                <TextField
-                                    type="dropdown"
-                                    label="LGA of Origin"
-                                    placeholder="Select LGA"
-                                    value={lgaOfOrigin}
-                                    onChange={setLgaOfOrigin}
-                                    options={lgaOfOriginOptions}
-                                    required
-                                    id="lgaOfOrigin"
-                                />
-                            </div>
-
-                            <TextField
-                                type="dropdown"
-                                label="Marital Status"
-                                placeholder="Select status"
-                                value={maritalStatus}
-                                onChange={setMaritalStatus}
-                                options={maritalStatusOptions}
-                                required
-                                id="maritalStatus"
-                            />
-
-                            {/* Disability Status */}
-                            <div className="flex flex-col gap-1 pt-1">
-                                <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-                                    Disability Status <span className="text-red-500">*</span>
-                                </label>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-0.5">
-                                    {disabilityOptions.map((option) => (
-                                        <label key={option.value} className="flex items-center gap-2 p-2 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer text-sm">
-                                            <input
-                                                type="checkbox"
-                                                id={`disability-${option.value}`}
-                                                checked={disabilityStatus.includes(option.value)}
-                                                onChange={() => handleDisabilityCheckbox(option.value)}
-                                                className="h-4 w-4 rounded border-gray-300 text-[#277B12] focus:ring-[#277B12]"
-                                            />
-                                            <span className="text-gray-700 text-xs sm:text-sm">{option.label}</span>
-                                        </label>
-                                    ))}
-                                </div>
-                                {disabilityStatus.includes('other') && (
-                                    <div className="mt-2">
-                                        <TextField
-                                            type="text"
-                                            placeholder="Please specify disability"
-                                            value={otherDisability}
-                                            onChange={setOtherDisability}
-                                            required
-                                            id="otherDisability"
-                                        />
+                                {isNinVerified && (
+                                    <div className="flex items-center gap-2 text-xs text-emerald-800 font-semibold bg-emerald-100/80 px-3 py-2 rounded-lg">
+                                        <CheckCircle2 size={16} className="text-[#277B12] shrink-0" />
+                                        <span>NIN verified successfully. Personal details filled automatically below.</span>
                                     </div>
                                 )}
                             </div>
+                        )}
+
+                        <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                                <label htmlFor="fullName" className="block text-sm font-bold text-gray-900">
+                                    Full name <span className="text-red-500">*</span>
+                                </label>
+                                {requiresNin && isNinVerified && (
+                                    <span className="text-[11px] text-[#277B12] font-semibold flex items-center gap-1">
+                                        <Check size={12} className="stroke-[3]" /> Auto-filled from NIN
+                                    </span>
+                                )}
+                            </div>
+                            <input
+                                type="text"
+                                id="fullName"
+                                value={fullName}
+                                readOnly={requiresNin && isNinVerified}
+                                onChange={(e) => setFullName(e.target.value)}
+                                placeholder="Amina Yusuf"
+                                className={`w-full px-3.5 py-2.5 text-sm border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12] ${requiresNin && isNinVerified
+                                    ? 'bg-gray-50 border-gray-200 text-gray-800 cursor-not-allowed font-medium'
+                                    : 'bg-white border-gray-300 text-gray-900'
+                                    }`}
+                            />
+                            {errors.fullName && <p className="text-xs text-red-600 mt-1 font-medium">{errors.fullName}</p>}
                         </div>
-                    )}
 
-                    {/* ── STEP 4: Education & Skills ── */}
-                    {currentStep === 4 && (
-                        <div className="space-y-3 animate-in fade-in duration-200">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-                                <TextField
-                                    type="dropdown"
-                                    label="Highest Level of Education"
-                                    placeholder="Select qualification"
-                                    value={educationLevel}
-                                    onChange={setEducationLevel}
-                                    options={educationLevelOptions}
-                                    required
-                                    id="educationLevel"
-                                />
-                                {educationLevel === 'other' ? (
-                                    <TextField
-                                        type="text"
-                                        label="Specify Education"
-                                        placeholder="Enter qualification"
-                                        value={otherEducation}
-                                        onChange={setOtherEducation}
-                                        required
-                                        id="otherEducation"
-                                    />
-                                ) : <div />}
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-                                <TextField
-                                    type="dropdown"
-                                    label="Current Occupation / Status"
-                                    placeholder="Select status"
-                                    value={occupationStatus}
-                                    onChange={setOccupationStatus}
-                                    options={occupationStatusOptions}
-                                    required
-                                    id="occupationStatus"
-                                />
-                                {occupationStatus === 'other' ? (
-                                    <TextField
-                                        type="text"
-                                        label="Specify Occupation"
-                                        placeholder="Enter occupation"
-                                        value={otherOccupation}
-                                        onChange={setOtherOccupation}
-                                        required
-                                        id="otherOccupation"
-                                    />
-                                ) : <div />}
-                            </div>
-
-                            <div className="flex flex-col gap-1">
-                                <label htmlFor="skills" className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-                                    Skills <span className="text-red-500">*</span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label htmlFor="dob" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                    Date of birth <span className="text-red-500">*</span>
                                 </label>
-                                <textarea
-                                    id="skills"
-                                    value={skills}
-                                    onChange={(e) => setSkills(e.target.value)}
-                                    placeholder="Describe your skills..."
-                                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12] placeholder:text-gray-400 min-h-16 h-16 resize-none bg-white"
-                                    required
+                                <input
+                                    type="date"
+                                    id="dob"
+                                    value={dob}
+                                    onChange={(e) => setDob(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
                                 />
+                                {errors.dob && <p className="text-xs text-red-600 mt-1 font-medium">{errors.dob}</p>}
                             </div>
-
-                            <div className="flex flex-col gap-1">
-                                <label htmlFor="areasOfInterest" className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-                                    Areas of Interest <span className="text-red-500">*</span>
+                            <div>
+                                <label htmlFor="gender" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                    Gender <span className="text-red-500">*</span>
                                 </label>
-                                <textarea
-                                    id="areasOfInterest"
-                                    value={areasOfInterest}
-                                    onChange={(e) => setAreasOfInterest(e.target.value)}
-                                    placeholder="Describe your areas of interest..."
-                                    className="w-full min-h-16 resize-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:border-[#277B12] focus:outline-none focus:ring-1 focus:ring-[#277B12]"
-                                    required
-                                />
+                                <select
+                                    id="gender"
+                                    value={gender}
+                                    onChange={(e) => setGender(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                >
+                                    <option value="Male">Male</option>
+                                    <option value="Female">Female</option>
+                                </select>
                             </div>
+                        </div>
 
-                            <div className="flex flex-col gap-1 mb-2.5">
-                                <label htmlFor="yearsExperience" className="text-xs font-semibold uppercase tracking-wide text-gray-600">
-                                    Years of Experience <span className="ml-1 text-red-500">*</span>
+                        <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                                <label htmlFor="phone" className="block text-sm font-bold text-gray-900">
+                                    Phone number <span className="text-red-500">*</span>
+                                </label>
+                                {requiresNin && isNinVerified && (
+                                    <span className="text-[11px] text-[#277B12] font-semibold flex items-center gap-1">
+                                        <Check size={12} className="stroke-[3]" /> Auto-filled from NIN
+                                    </span>
+                                )}
+                            </div>
+                            <input
+                                type="tel"
+                                id="phone"
+                                value={phone}
+                                readOnly={requiresNin && isNinVerified}
+                                onChange={(e) => setPhone(e.target.value)}
+                                placeholder="0803 000 0000"
+                                className={`w-full px-3.5 py-2.5 text-sm border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12] ${requiresNin && isNinVerified
+                                    ? 'bg-gray-50 border-gray-200 text-gray-800 cursor-not-allowed font-medium'
+                                    : 'bg-white border-gray-300 text-gray-900'
+                                    }`}
+                            />
+                            {errors.phone && <p className="text-xs text-red-600 mt-1 font-medium">{errors.phone}</p>}
+                        </div>
+
+                        <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className="border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-sm px-5 py-2.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer"
+                            >
+                                <ArrowLeft size={16} />
+                                <span>Back</span>
+                            </button>
+                            <button
+                                type="submit"
+                                className="bg-[#277B12] hover:bg-[#1b5c0d] text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-xs cursor-pointer hover:scale-101"
+                            >
+                                <span>Continue</span>
+                                <ArrowRight size={16} />
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {/* ── STEP 2 (OFFICIAL): OFFICIAL DETAILS (DEPARTMENT & YEARS OF EXP) ── */}
+                {registerType === 'official' && currentStep === 2 && (
+                    <form onSubmit={handleContinue} className="space-y-4 animate-in fade-in duration-200">
+                        {/* Locked Body */}
+                        <div className="bg-gray-50 border border-gray-200 rounded-xl p-3.5 flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                                <Lock size={16} className="text-[#277B12]" />
+                                <div>
+                                    <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block">
+                                        {officialBodyType === 'mda' ? 'Selected MDA' : 'Selected NGO'}
+                                    </span>
+                                    <span className="text-sm font-bold text-gray-900">
+                                        {officialBodySearch}
+                                    </span>
+                                </div>
+                            </div>
+                            <span className="text-xs bg-gray-200 text-gray-700 font-semibold px-2 py-0.5 rounded">
+                                Locked
+                            </span>
+                        </div>
+
+                        <div>
+                            <label htmlFor="officialName" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                Full name <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                id="officialName"
+                                value={fullName}
+                                onChange={(e) => setFullName(e.target.value)}
+                                placeholder="Amina Yusuf"
+                                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                            />
+                            {errors.fullName && <p className="text-xs text-red-600 mt-1 font-medium">{errors.fullName}</p>}
+                        </div>
+
+                        <div>
+                            <label htmlFor="officialEmail" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                Official email address <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="email"
+                                id="officialEmail"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                placeholder="name@ministry.gov.ng or name@organization.org"
+                                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                            />
+                            {errors.email ? (
+                                <p className="text-xs text-red-600 mt-1 font-medium flex items-center gap-1">
+                                    <AlertCircle size={13} className="shrink-0" />
+                                    <span>{errors.email}</span>
+                                </p>
+                            ) : (
+                                <p className="text-xs text-gray-500 mt-1">
+                                    Must belong to your organization web domain. Personal addresses (Gmail, Yahoo, etc.) are rejected.
+                                </p>
+                            )}
+                        </div>
+
+                        <div>
+                            <label htmlFor="officialPhone" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                Phone number <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="tel"
+                                id="officialPhone"
+                                value={phone}
+                                onChange={(e) => setPhone(e.target.value)}
+                                placeholder="0803 000 0000"
+                                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                            />
+                            {errors.phone && <p className="text-xs text-red-600 mt-1 font-medium">{errors.phone}</p>}
+                        </div>
+
+                        {/* Department & Years of Experience (Max 2 Digits) */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label htmlFor="officialDept" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                    Department <span className="text-red-500">*</span>
                                 </label>
                                 <input
                                     type="text"
-                                    id="yearsExperience"
-                                    inputMode="numeric"
-                                    pattern="[0-9]{1,2}"
-                                    maxLength={2}
-                                    value={yearsExperience}
-                                    onChange={(event) => {
-                                        const value = event.target.value;
-                                        if (/^\d{0,2}$/.test(value)) setYearsExperience(value);
-                                    }}
-                                    placeholder="e.g. 3"
-                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm placeholder:text-gray-400 focus:border-[#277B12] focus:outline-none focus:ring-1 focus:ring-[#277B12]"
-                                    required
+                                    id="officialDept"
+                                    value={officialDepartment}
+                                    onChange={(e) => setOfficialDepartment(e.target.value)}
+                                    placeholder="e.g. Planning & Research"
+                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
                                 />
+                                {errors.officialDepartment && (
+                                    <p className="text-xs text-red-600 mt-1 font-medium">{errors.officialDepartment}</p>
+                                )}
+                            </div>
+
+                            <div>
+                                <label htmlFor="officialExp" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                    Years of experience (max 2 digits) <span className="text-red-500">*</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    id="officialExp"
+                                    inputMode="numeric"
+                                    maxLength={2}
+                                    value={officialExperience}
+                                    onChange={handleExperienceChange}
+                                    placeholder="e.g. 8"
+                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                />
+                                {errors.officialExperience ? (
+                                    <p className="text-xs text-red-600 mt-1 font-medium">{errors.officialExperience}</p>
+                                ) : (
+                                    <p className="text-xs text-gray-500 mt-1">
+                                        Enter total years of service (0 to 99).
+                                    </p>
+                                )}
                             </div>
                         </div>
-                    )}
 
-                    {currentStep === totalSteps && (
-                        <section aria-labelledby="review-heading" className="space-y-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                        <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className="border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-sm px-5 py-2.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer"
+                            >
+                                <ArrowLeft size={16} />
+                                <span>Back</span>
+                            </button>
+                            <button
+                                type="submit"
+                                className="bg-[#277B12] hover:bg-[#1b5c0d] text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-xs cursor-pointer hover:scale-101"
+                            >
+                                <span>Continue</span>
+                                <ArrowRight size={16} />
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {/* ── STEP 3 (YOUTH): ACCOUNT & RESIDENCE ── */}
+                {registerType === 'individual' && currentStep === 3 && (
+                    <form onSubmit={handleContinue} className="space-y-4 animate-in fade-in duration-200">
+                        <div>
+                            <label htmlFor="youthEmail" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                Email address <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="email"
+                                id="youthEmail"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                placeholder="name@company.com"
+                                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                            />
+                            {errors.email && <p className="text-xs text-red-600 mt-1 font-medium">{errors.email}</p>}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <h3 id="review-heading" className="font-semibold text-gray-900">Review your information</h3>
-                                <p className="text-sm text-gray-500">Confirm these details before submitting.</p>
+                                <label htmlFor="youthPassword" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                    Password <span className="text-red-500">*</span>
+                                </label>
+                                <input
+                                    type="password"
+                                    id="youthPassword"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    placeholder="At least 8 characters"
+                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                />
+                                {errors.password && <p className="text-xs text-red-600 mt-1 font-medium">{errors.password}</p>}
                             </div>
-                            <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-                                <div><dt className="font-medium text-gray-500">{isMinistryStaff ? 'Registrant type' : 'Participant type'}</dt><dd className="text-gray-900">{registrantTypeOptions.find((option) => option.value === registrantType)?.label || '—'}</dd></div>
-                                <div><dt className="font-medium text-gray-500">Full name</dt><dd className="text-gray-900">{name || '—'}</dd></div>
-                                <div><dt className="font-medium text-gray-500">{isMinistryStaff ? 'Official email' : 'Email'}</dt><dd className="text-gray-900">{email || '—'}</dd></div>
-                                <div><dt className="font-medium text-gray-500">Phone number</dt><dd className="text-gray-900">{phoneNumber || '—'}</dd></div>
-                                {!isMinistryStaff && <div><dt className="font-medium text-gray-500">Programme</dt><dd className="text-gray-900">{selectedProgramName || 'General Youth Registration'}</dd></div>}
-                                {isMinistryStaff ? (
-                                    <>
-                                        <div><dt className="font-medium text-gray-500">Gender</dt><dd className="text-gray-900">{gender || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">Staff ID</dt><dd className="text-gray-900">{staffId || '—'}</dd></div>
-                                    </>
-                                ) : isFastTrackRegistrant ? (
-                                    <>
-                                        <div><dt className="font-medium text-gray-500">Gender</dt><dd className="text-gray-900">{gender || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">Organization</dt><dd className="text-gray-900">{organization || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">Organization code</dt><dd className="text-gray-900">{organizationCode || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">State of residence</dt><dd className="text-gray-900">{stateOfResidence || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">LGA of residence</dt><dd className="text-gray-900">{lgaOfResidence || '—'}</dd></div>
-                                    </>
-                                ) : (
-                                    <>
-                                        <div><dt className="font-medium text-gray-500">Gender</dt><dd className="text-gray-900">{gender || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">Organization</dt><dd className="text-gray-900">{organization || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">Organization code</dt><dd className="text-gray-900">{organizationCode || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">State of residence</dt><dd className="text-gray-900">{stateOfResidence || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">LGA of residence</dt><dd className="text-gray-900">{lgaOfResidence || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">State of origin</dt><dd className="text-gray-900">{stateOfOrigin || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">LGA of origin</dt><dd className="text-gray-900">{lgaOfOrigin || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">Marital status</dt><dd className="text-gray-900">{maritalStatus || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">Education level</dt><dd className="text-gray-900">{educationLevel === 'other' ? otherEducation : educationLevel || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">Occupation</dt><dd className="text-gray-900">{occupationStatus === 'other' ? otherOccupation : occupationStatus || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">Skills</dt><dd className="text-gray-900">{skills || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">Areas of interest</dt><dd className="text-gray-900">{areasOfInterest || '—'}</dd></div>
-                                        <div><dt className="font-medium text-gray-500">Years of experience</dt><dd className="text-gray-900">{yearsExperience || '—'}</dd></div>
-                                    </>
-                                )}
-                            </dl>
-                        </section>
-                    )}
+                            <div>
+                                <label htmlFor="confirmPassword" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                    Confirm password <span className="text-red-500">*</span>
+                                </label>
+                                <input
+                                    type="password"
+                                    id="confirmPassword"
+                                    value={confirmPassword}
+                                    onChange={(e) => setConfirmPassword(e.target.value)}
+                                    placeholder="Re-enter password"
+                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                />
+                                {errors.confirmPassword && <p className="text-xs text-red-600 mt-1 font-medium">{errors.confirmPassword}</p>}
+                            </div>
+                        </div>
 
-                    {/* Progressive Stepper Controls */}
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3">
-                        <button
-                            type="button"
-                            onClick={handleBack}
-                            className="flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100"
-                        >
-                            <ChevronLeft size={16} />
-                            Back
-                        </button>
-
-                        <div className="flex flex-wrap items-center justify-end gap-3 sm:gap-4">
-                            <span className="text-xs text-gray-500">
-                                Already have an account?{' '}
-                                <Link href={isMinistryStaff ? '/login?type=staff' : '/login'} className="text-[#277B12] hover:underline font-semibold">
-                                {isMinistryStaff ? 'Staff Login' : 'Login'}
-                                </Link>
-                            </span>
-
-                            {currentStep < totalSteps ? (
-                                <button
-                                    type="submit"
-                                    className="flex items-center gap-1.5 px-5 py-2 rounded-lg text-sm font-semibold bg-[#277B12] text-white hover:bg-[#1b5c0d] transition-colors shadow-sm cursor-pointer"
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label htmlFor="resState" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                    State of residence <span className="text-red-500">*</span>
+                                </label>
+                                <select
+                                    id="resState"
+                                    value={stateOfResidence}
+                                    onChange={(e) => handleStateOfResidenceChange(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
                                 >
-                                    Continue
-                                    <ChevronRight size={16} />
-                                </button>
-                            ) : (
-                                <button
-                                    type="submit"
-                                    disabled={isSubmitting}
-                                    className="flex items-center gap-1.5 rounded-lg bg-[#277B12] px-6 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1b5c0d] disabled:cursor-wait disabled:opacity-60"
+                                    <option value="">Select State</option>
+                                    {stateOptions.map(s => (
+                                        <option key={s.value} value={s.value}>{s.label}</option>
+                                    ))}
+                                </select>
+                                {errors.stateOfResidence && <p className="text-xs text-red-600 mt-1 font-medium">{errors.stateOfResidence}</p>}
+                            </div>
+                            <div>
+                                <label htmlFor="resLga" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                    LGA of residence <span className="text-red-500">*</span>
+                                </label>
+                                <select
+                                    id="resLga"
+                                    value={lgaOfResidence}
+                                    onChange={(e) => setLgaOfResidence(e.target.value)}
+                                    disabled={!stateOfResidence}
+                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12] disabled:bg-gray-100 disabled:cursor-not-allowed"
                                 >
-                                    {isSubmitting ? 'Submitting...' : 'Submit Application'}
-                                </button>
+                                    <option value="">Select LGA</option>
+                                    {lgaOptions.map(l => (
+                                        <option key={l.value} value={l.value}>{l.label}</option>
+                                    ))}
+                                </select>
+                                {errors.lgaOfResidence && <p className="text-xs text-red-600 mt-1 font-medium">{errors.lgaOfResidence}</p>}
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className="border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-sm px-5 py-2.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer"
+                            >
+                                <ArrowLeft size={16} />
+                                <span>Back</span>
+                            </button>
+                            <button
+                                type="submit"
+                                className="bg-[#277B12] hover:bg-[#1b5c0d] text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-xs cursor-pointer hover:scale-101"
+                            >
+                                <span>Continue</span>
+                                <ArrowRight size={16} />
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {/* ── STEP 4 (YOUTH): DEMOGRAPHICS ── */}
+                {registerType === 'individual' && currentStep === 4 && (
+                    <form onSubmit={handleContinue} className="space-y-4 animate-in fade-in duration-200">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label htmlFor="origState" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                    State of origin <span className="text-red-500">*</span>
+                                </label>
+                                <select
+                                    id="origState"
+                                    value={stateOfOrigin}
+                                    onChange={(e) => handleStateOfOriginChange(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                >
+                                    <option value="">Select State</option>
+                                    {stateOptions.map(s => (
+                                        <option key={s.value} value={s.value}>{s.label}</option>
+                                    ))}
+                                </select>
+                                {errors.stateOfOrigin && <p className="text-xs text-red-600 mt-1 font-medium">{errors.stateOfOrigin}</p>}
+                            </div>
+                            <div>
+                                <label htmlFor="origLga" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                    LGA of origin <span className="text-red-500">*</span>
+                                </label>
+                                <select
+                                    id="origLga"
+                                    value={lgaOfOrigin}
+                                    onChange={(e) => setLgaOfOrigin(e.target.value)}
+                                    disabled={!stateOfOrigin}
+                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12] disabled:bg-gray-100 disabled:cursor-not-allowed"
+                                >
+                                    <option value="">Select LGA</option>
+                                    {lgaOfOriginOptions.map(l => (
+                                        <option key={l.value} value={l.value}>{l.label}</option>
+                                    ))}
+                                </select>
+                                {errors.lgaOfOrigin && <p className="text-xs text-red-600 mt-1 font-medium">{errors.lgaOfOrigin}</p>}
+                            </div>
+                        </div>
+
+                        <div>
+                            <label htmlFor="marital" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                Marital status <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                id="marital"
+                                value={maritalStatus}
+                                onChange={(e) => setMaritalStatus(e.target.value)}
+                                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                            >
+                                {maritalStatusOptions.map(m => (
+                                    <option key={m.value} value={m.value}>{m.label}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-bold text-gray-900 mb-2">
+                                Disability status <span className="text-red-500">*</span>
+                            </label>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                                {disabilityOptions.map(opt => (
+                                    <label key={opt.value} className="flex items-center gap-2 text-xs sm:text-sm text-gray-700 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={disabilityStatus.includes(opt.value)}
+                                            onChange={() => handleDisabilityCheckbox(opt.value)}
+                                            className="rounded border-gray-300 text-[#277B12] focus:ring-[#277B12]"
+                                        />
+                                        <span>{opt.label}</span>
+                                    </label>
+                                ))}
+                            </div>
+                            {errors.disability && <p className="text-xs text-red-600 mt-1 font-medium">{errors.disability}</p>}
+
+                            {disabilityStatus.includes('other') && (
+                                <div className="mt-2.5">
+                                    <input
+                                        type="text"
+                                        value={otherDisability}
+                                        onChange={(e) => setOtherDisability(e.target.value)}
+                                        placeholder="Please specify disability"
+                                        className="w-full px-3.5 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                    />
+                                    {errors.otherDisability && <p className="text-xs text-red-600 mt-1 font-medium">{errors.otherDisability}</p>}
+                                </div>
                             )}
                         </div>
+
+                        <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className="border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-sm px-5 py-2.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer"
+                            >
+                                <ArrowLeft size={16} />
+                                <span>Back</span>
+                            </button>
+                            <button
+                                type="submit"
+                                className="bg-[#277B12] hover:bg-[#1b5c0d] text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-xs cursor-pointer hover:scale-101"
+                            >
+                                <span>Continue</span>
+                                <ArrowRight size={16} />
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {/* ── STEP 5 (YOUTH): EDUCATION & SKILLS ── */}
+                {registerType === 'individual' && currentStep === 5 && (
+                    <form onSubmit={handleContinue} className="space-y-4 animate-in fade-in duration-200">
+                        <div>
+                            <label htmlFor="eduLevel" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                Highest level of education <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                id="eduLevel"
+                                value={educationLevel}
+                                onChange={(e) => setEducationLevel(e.target.value)}
+                                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                            >
+                                {educationLevelOptions.map(e => (
+                                    <option key={e.value} value={e.value}>{e.label}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label htmlFor="occupation" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                Current occupation status <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                id="occupation"
+                                value={occupationStatus}
+                                onChange={(e) => setOccupationStatus(e.target.value)}
+                                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                            >
+                                {occupationStatusOptions.map(o => (
+                                    <option key={o.value} value={o.value}>{o.label}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label htmlFor="skills" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                Skills, trade or area of interest <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                id="skills"
+                                value={skillsInterest}
+                                onChange={(e) => setSkillsInterest(e.target.value)}
+                                placeholder="e.g. Software Development, Baking, Agriculture, Carpentry"
+                                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                            />
+                            {errors.skillsInterest && <p className="text-xs text-red-600 mt-1 font-medium">{errors.skillsInterest}</p>}
+                        </div>
+
+                        <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className="border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-sm px-5 py-2.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer"
+                            >
+                                <ArrowLeft size={16} />
+                                <span>Back</span>
+                            </button>
+                            <button
+                                type="submit"
+                                className="bg-[#277B12] hover:bg-[#1b5c0d] text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-xs cursor-pointer hover:scale-101"
+                            >
+                                <span>Continue</span>
+                                <ArrowRight size={16} />
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {/* ── PROGRAM STEP: (YOUTH: STEP 6, OFFICIAL: STEP 3) ── */}
+                {((registerType === 'individual' && currentStep === 6) || (registerType === 'official' && currentStep === 3)) && (
+                    <form onSubmit={handleContinue} className="space-y-4 animate-in fade-in duration-200">
+                        {/* Selected Program */}
+                        <div>
+                            <label htmlFor="prog" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                Target program <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                id="prog"
+                                value={programme}
+                                onChange={(e) => setProgramme(e.target.value)}
+                                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                            >
+                                {programmeOptions.map(p => (
+                                    <option key={p.value} value={p.value}>{p.label}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* Youth-Specific Program Questions (From National Youth Validation Workshop) */}
+                        {registerType === 'individual' ? (
+                            <>
+                                <div>
+                                    <label className="block text-sm font-bold text-gray-900 mb-1.5">
+                                        Are you a youth development stakeholder? <span className="text-red-500">*</span>
+                                    </label>
+                                    <div className="flex gap-4">
+                                        <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                                            <input
+                                                type="radio"
+                                                name="stakeholder"
+                                                value="yes"
+                                                checked={stakeholder === 'yes'}
+                                                onChange={() => setStakeholder('yes')}
+                                                className="text-[#277B12] focus:ring-[#277B12]"
+                                            />
+                                            <span>Yes</span>
+                                        </label>
+                                        <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                                            <input
+                                                type="radio"
+                                                name="stakeholder"
+                                                value="no"
+                                                checked={stakeholder === 'no'}
+                                                onChange={() => setStakeholder('no')}
+                                                className="text-[#277B12] focus:ring-[#277B12]"
+                                            />
+                                            <span>No</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                {stakeholder === 'yes' && (
+                                    <div>
+                                        <label htmlFor="expertise" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                            Area of expertise <span className="text-red-500">*</span>
+                                        </label>
+                                        <select
+                                            id="expertise"
+                                            value={areaOfExpertise}
+                                            onChange={(e) => setAreaOfExpertise(e.target.value)}
+                                            className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                        >
+                                            {expertiseOptions.map(opt => (
+                                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
+
+                                <div>
+                                    <label htmlFor="reason" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                        Why do you want to participate? <span className="text-red-500">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        id="reason"
+                                        value={reason}
+                                        onChange={(e) => setReason(e.target.value)}
+                                        placeholder="State your main motivation"
+                                        className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                    />
+                                    {errors.reason && <p className="text-xs text-red-600 mt-1 font-medium">{errors.reason}</p>}
+                                </div>
+
+                                <div>
+                                    <label htmlFor="expectation" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                        What is your expectation from this programme? <span className="text-red-500">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        id="expectation"
+                                        value={expectation}
+                                        onChange={(e) => setExpectation(e.target.value)}
+                                        placeholder="Your expectation"
+                                        className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                    />
+                                    {errors.expectation && <p className="text-xs text-red-600 mt-1 font-medium">{errors.expectation}</p>}
+                                </div>
+
+                                <div>
+                                    <label htmlFor="application" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                        How do you intend to apply the outcome? <span className="text-red-500">*</span>
+                                    </label>
+                                    <select
+                                        id="application"
+                                        value={application}
+                                        onChange={(e) => setApplication(e.target.value)}
+                                        className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                    >
+                                        {applicationOptions.map(opt => (
+                                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-bold text-gray-900 mb-1.5">
+                                        Have you previously participated in any FMYD programme? <span className="text-red-500">*</span>
+                                    </label>
+                                    <div className="flex gap-4">
+                                        <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                                            <input
+                                                type="radio"
+                                                name="prevEngage"
+                                                value="yes"
+                                                checked={previousEngagement === 'yes'}
+                                                onChange={() => setPreviousEngagement('yes')}
+                                                className="text-[#277B12] focus:ring-[#277B12]"
+                                            />
+                                            <span>Yes</span>
+                                        </label>
+                                        <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                                            <input
+                                                type="radio"
+                                                name="prevEngage"
+                                                value="no"
+                                                checked={previousEngagement === 'no'}
+                                                onChange={() => setPreviousEngagement('no')}
+                                                className="text-[#277B12] focus:ring-[#277B12]"
+                                            />
+                                            <span>No</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label htmlFor="priority" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                        Most urgent priority for youth development in Nigeria? <span className="text-red-500">*</span>
+                                    </label>
+                                    <select
+                                        id="priority"
+                                        value={urgentPriority}
+                                        onChange={(e) => setUrgentPriority(e.target.value)}
+                                        className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                    >
+                                        {urgentPriorityOptions.map(opt => (
+                                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </>
+                        ) : (
+                            /* Official Goal / What body plans to achieve */
+                            <div>
+                                <label htmlFor="officialGoal" className="block text-sm font-bold text-gray-900 mb-1.5">
+                                    What does your body plan to achieve through this program? <span className="text-red-500">*</span>
+                                </label>
+                                <textarea
+                                    id="officialGoal"
+                                    rows={4}
+                                    value={officialGoal}
+                                    onChange={(e) => setOfficialGoal(e.target.value)}
+                                    placeholder="e.g. Train 200 young people in digital skills across Kano."
+                                    className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#277B12] focus:border-[#277B12]"
+                                />
+                                {errors.officialGoal ? (
+                                    <p className="text-xs text-red-600 mt-1 font-medium">{errors.officialGoal}</p>
+                                ) : (
+                                    <p className="text-xs text-gray-500 mt-1">
+                                        This tells organizers what your ministry, agency, or NGO plans to contribute.
+                                    </p>
+                                )}
+                            </div>
+                        )}
+
+                        <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className="border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-sm px-5 py-2.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer"
+                            >
+                                <ArrowLeft size={16} />
+                                <span>Back</span>
+                            </button>
+                            <button
+                                type="submit"
+                                className="bg-[#277B12] hover:bg-[#1b5c0d] text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-xs cursor-pointer hover:scale-101"
+                            >
+                                <span>Continue to Review</span>
+                                <ArrowRight size={16} />
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {/* ── FINAL REVIEW STEP ── */}
+                {currentStep === totalSteps && (
+                    <div className="space-y-6 animate-in fade-in duration-200">
+                        <div className="border border-gray-200 rounded-xl overflow-hidden divide-y divide-gray-100 bg-white">
+                            {/* Registering as */}
+                            <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                <span className="text-xs sm:text-sm text-gray-500 font-medium">Registering as</span>
+                                <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                    {registerType === 'individual' ? 'Individual youth' : 'Official of a body'}
+                                </span>
+                            </div>
+
+                            {/* Youth Affiliation & Code */}
+                            {registerType === 'individual' ? (
+                                <>
+                                    <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                        <span className="text-xs sm:text-sm text-gray-500 font-medium">Affiliation</span>
+                                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                            {youthAffiliation === 'Partner NGO' ? youthNgoSearch : 'Federal Ministry of Youth Development (FMYD)'}
+                                        </span>
+                                    </div>
+                                    {youthAffiliation === 'Partner NGO' && (
+                                        <>
+                                            <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                                <span className="text-xs sm:text-sm text-gray-500 font-medium">Organization code</span>
+                                                <span className="text-xs sm:text-sm font-bold text-gray-900 font-mono">
+                                                    {youthNgoCode}
+                                                </span>
+                                            </div>
+                                            {isNinVerified && (
+                                                <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                                    <span className="text-xs sm:text-sm text-gray-500 font-medium">NIN Verification</span>
+                                                    <span className="text-xs sm:text-sm font-bold text-gray-900 font-mono flex items-center gap-1.5">
+                                                        <span>•••••••{nin.slice(-4)}</span>
+                                                        <span className="text-[10px] bg-emerald-100 text-[#277B12] px-1.5 py-0.5 rounded font-sans font-bold">Verified via OTP</span>
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </>
+                                    )}
+                                </>
+                            ) : (
+                                <>
+                                    <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                        <span className="text-xs sm:text-sm text-gray-500 font-medium">Type of body</span>
+                                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                            {officialBodyType === 'mda' ? 'Public sector (MDA)' : 'Private sector (NGO)'}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                        <span className="text-xs sm:text-sm text-gray-500 font-medium">
+                                            {officialBodyType === 'mda' ? 'Ministry / Department / Agency' : 'Organization'}
+                                        </span>
+                                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                            {officialBodySearch}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                        <span className="text-xs sm:text-sm text-gray-500 font-medium">Department</span>
+                                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                            {officialDepartment}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                        <span className="text-xs sm:text-sm text-gray-500 font-medium">Years of experience</span>
+                                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                            {officialExperience} {Number(officialExperience) === 1 ? 'year' : 'years'}
+                                        </span>
+                                    </div>
+                                </>
+                            )}
+
+                            {/* Full name */}
+                            <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                <span className="text-xs sm:text-sm text-gray-500 font-medium">Full name</span>
+                                <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                    {fullName}
+                                </span>
+                            </div>
+
+                            {/* Phone */}
+                            <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                <span className="text-xs sm:text-sm text-gray-500 font-medium">Phone number</span>
+                                <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                    {phone}
+                                </span>
+                            </div>
+
+                            {/* Email */}
+                            <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                <span className="text-xs sm:text-sm text-gray-500 font-medium">
+                                    {registerType === 'official' ? 'Official email' : 'Email'}
+                                </span>
+                                <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                    {email}
+                                </span>
+                            </div>
+
+                            {/* Youth Location & Demographics in Review */}
+                            {registerType === 'individual' && (
+                                <>
+                                    <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                        <span className="text-xs sm:text-sm text-gray-500 font-medium">Residence</span>
+                                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                            {lgaOfResidence}, {stateOfResidence}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                        <span className="text-xs sm:text-sm text-gray-500 font-medium">Origin</span>
+                                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                            {lgaOfOrigin}, {stateOfOrigin}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                        <span className="text-xs sm:text-sm text-gray-500 font-medium">Education</span>
+                                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                            {educationLevelOptions.find(e => e.value === educationLevel)?.label || educationLevel}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                        <span className="text-xs sm:text-sm text-gray-500 font-medium">Skills / Trade</span>
+                                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                            {skillsInterest}
+                                        </span>
+                                    </div>
+                                </>
+                            )}
+
+                            {/* Target Programme */}
+                            <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                <span className="text-xs sm:text-sm text-gray-500 font-medium">Program</span>
+                                <span className="text-xs sm:text-sm font-bold text-[#277B12]">
+                                    {selectedProgramName}
+                                </span>
+                            </div>
+
+                            {/* Program Specific Summary */}
+                            {registerType === 'individual' ? (
+                                <>
+                                    <div className="flex items-center justify-between py-3 px-4 sm:px-5">
+                                        <span className="text-xs sm:text-sm text-gray-500 font-medium">Stakeholder</span>
+                                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                                            {stakeholder === 'yes' ? `Yes (${areaOfExpertise})` : 'No'}
+                                        </span>
+                                    </div>
+                                    <div className="py-3 px-4 sm:px-5">
+                                        <span className="text-xs sm:text-sm text-gray-500 font-medium block mb-0.5">Motivation & Goals</span>
+                                        <p className="text-xs sm:text-sm text-gray-900 font-medium italic">
+                                            &ldquo;{reason}&rdquo;
+                                        </p>
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="py-3 px-4 sm:px-5">
+                                    <span className="text-xs sm:text-sm text-gray-500 font-medium block mb-0.5">Planned contribution</span>
+                                    <p className="text-xs sm:text-sm text-gray-900 font-medium italic">
+                                        &ldquo;{officialGoal}&rdquo;
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Confirmation notice */}
+                        {registerType === 'official' ? (
+                            <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-3.5 flex items-start gap-3">
+                                <MailCheck size={18} className="text-amber-700 shrink-0 mt-0.5" />
+                                <p className="text-xs text-amber-900 leading-relaxed">
+                                    After submitting, an activation message will be sent to <strong>{email}</strong>. You will need to click the link inside to confirm your official address before your registration is finalized.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-3.5 flex items-start gap-3">
+                                <CheckCircle2 size={18} className="text-[#277B12] shrink-0 mt-0.5" />
+                                <p className="text-xs text-gray-600 leading-relaxed">
+                                    Please verify your details above. If anything needs adjusting, click <strong>Back</strong>. When ready, click <strong>Submit registration</strong>.
+                                </p>
+                            </div>
+                        )}
+
+                        {/* Action Buttons */}
+                        <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className="border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-sm px-5 py-2.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer"
+                            >
+                                <ArrowLeft size={16} />
+                                <span>Back</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleFinalSubmit}
+                                disabled={isSubmitting}
+                                className="bg-[#277B12] hover:bg-[#1b5c0d] text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-xs cursor-pointer hover:scale-101 disabled:opacity-70 disabled:cursor-not-allowed"
+                            >
+                                {isSubmitting ? (
+                                    <span>Submitting...</span>
+                                ) : (
+                                    <>
+                                        <span>Submit registration</span>
+                                        <Check size={16} />
+                                    </>
+                                )}
+                            </button>
+                        </div>
                     </div>
-                </form>
+                )}
             </main>
         </div>
     );
