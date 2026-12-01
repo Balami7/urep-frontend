@@ -25,6 +25,7 @@ export default function NationalYouthPage() {
     const [otherExpertise, setOtherExpertise] = useState('');
     const [expectation, setExpectation] = useState('');
     const [application, setApplication] = useState('');
+    const [otherApplication, setOtherApplication] = useState('');
     const [previousEngagement, setPreviousEngagement] = useState('');
     const [reason, setReason] = useState('');
     const [urgentPriority, setUrgentPriority] = useState('');
@@ -117,7 +118,9 @@ export default function NationalYouthPage() {
                 expectation,
                 organization: getRegistrationContext().organization,
                 youth_focused_organization: getRegistrationContext().organization,
-                application,
+                application: application === 'other'
+                    ? `Other: ${otherApplication}`
+                    : useOfOutcomeOptions.find((option) => option.value === application)?.label ?? application,
                 previous_engagement: previousEngagement,
                 benefited_from_fmyd: previousEngagement,
                 urgent_priority: urgentPriority,
@@ -211,11 +214,25 @@ export default function NationalYouthPage() {
                         label="How do you intend to apply the outcome of the revised National Youth Policy?"
                         placeholder="Select an option"
                         value={application}
-                        onChange={setApplication}
+                        onChange={(value) => {
+                            setApplication(value);
+                            if (value !== 'other') setOtherApplication('');
+                        }}
                         required
                         options={useOfOutcomeOptions}
                         id="application"
                     />
+                    {application === 'other' && (
+                        <TextField
+                            type="text"
+                            label="Please specify how you intend to apply the outcome"
+                            placeholder="Enter your intended application"
+                            value={otherApplication}
+                            onChange={setOtherApplication}
+                            required
+                            id="other_application"
+                        />
+                    )}
                     {/* Baking Business field */}
                     <TextField
                         type="dropdown"
@@ -257,7 +274,7 @@ export default function NationalYouthPage() {
                             type="submit"
                             className="flex items-center gap-1.5 rounded-lg bg-[#277B12] px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1b5c0d]"
                         >
-                            Continue
+                            Continue to Review
                         </button>
                     </div>
                     </form>

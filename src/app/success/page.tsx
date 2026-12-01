@@ -178,7 +178,7 @@ export default function SuccessPage() {
 
     return (
         <div className="flex min-h-screen w-full items-center justify-center bg-gray-50 px-4 py-6 sm:py-8">
-            <main className="flex w-full max-w-3xl flex-col items-center rounded-2xl border border-gray-100 bg-white px-5 py-6 shadow-sm sm:px-8 sm:py-8">
+            <main className="flex w-full max-w-3xl flex-col items-center px-5 py-6 sm:px-8 sm:py-8">
                 <Image
                     src="/images/success.png"
                     alt="Registration successful"

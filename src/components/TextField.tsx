@@ -1,7 +1,7 @@
 'use client';
 
-import React, { ChangeEvent, useState } from 'react';
-import { Eye, EyeOff, ChevronDown } from 'lucide-react';
+import React, { ChangeEvent, useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff, ChevronDown, Search } from 'lucide-react';
 
 interface TextFieldProps {
   type: 'text' | 'email' | 'password' | 'dropdown' | 'date' | 'number';
@@ -46,6 +46,23 @@ const TextField: React.FC<TextFieldProps> = ({
   hint,
 }) => {
   const [showPassword, setShowPassword] = useState(false);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [dropdownSearch, setDropdownSearch] = useState('');
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isDropdownOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsDropdownOpen(false);
+        setDropdownSearch('');
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isDropdownOpen]);
 
   const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     onChange(e.target.value);
@@ -57,27 +74,75 @@ const TextField: React.FC<TextFieldProps> = ({
   const renderInput = () => {
     switch (type) {
       case 'dropdown':
+        const selectedOption = options.find((option) => option.value === value);
+        const filteredOptions = options.filter((option) =>
+          option.label.toLowerCase().includes(dropdownSearch.toLowerCase())
+        );
         return (
-          <div className="relative">
-            <select
+          <div ref={dropdownRef} className="relative">
+            <input type="hidden" name={name} value={value} required={required} />
+            <button
+              type="button"
               id={id}
-              name={name}
-              value={value}
-              onChange={handleChange}
-              className={`${baseInput} ${borderCls} ${stateCls} appearance-none pr-9 truncate ${className}`}
-              required={required}
               disabled={disabled || readOnly}
+              onClick={() => {
+                setIsDropdownOpen((current) => !current);
+                setDropdownSearch('');
+              }}
+              className={`${baseInput} ${borderCls} ${stateCls} flex items-center justify-between truncate pr-9 text-left ${className}`}
+              aria-haspopup="listbox"
+              aria-expanded={isDropdownOpen}
             >
-              <option value="" disabled>
-                {placeholder || 'Select an option'}
-              </option>
-              {options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <span className={selectedOption ? 'text-gray-900' : 'text-gray-400'}>
+                {selectedOption?.label || placeholder || 'Select an option'}
+              </span>
+              <ChevronDown
+                size={16}
+                className={`absolute right-3 text-gray-400 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {isDropdownOpen && (
+              <div className="absolute z-50 mt-1.5 w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg">
+                <div className="border-b border-gray-100 p-2">
+                  <div className="relative">
+                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      value={dropdownSearch}
+                      onChange={(event) => setDropdownSearch(event.target.value)}
+                      placeholder="Search options..."
+                      autoFocus
+                      className="w-full rounded-lg border border-gray-200 bg-gray-50 py-2 pl-9 pr-3 text-sm text-gray-900 outline-none focus:border-[#277B12] focus:ring-1 focus:ring-[#277B12]"
+                    />
+                  </div>
+                </div>
+                <div role="listbox" className="max-h-52 overflow-y-auto p-1.5">
+                  {filteredOptions.map((option) => (
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={value === option.value}
+                      key={option.value}
+                      onClick={() => {
+                        onChange(option.value);
+                        setIsDropdownOpen(false);
+                        setDropdownSearch('');
+                      }}
+                      className={`w-full rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                        value === option.value
+                          ? 'bg-emerald-50 font-semibold text-[#277B12]'
+                          : 'text-gray-700 hover:bg-gray-100'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                  {filteredOptions.length === 0 && (
+                    <p className="px-3 py-3 text-center text-sm text-gray-400">No options found</p>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         );
 
